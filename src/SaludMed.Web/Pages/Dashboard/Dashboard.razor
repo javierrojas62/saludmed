@@ -1,0 +1,341 @@
+@page "/dashboard"
+@attribute [Authorize]
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@using System.Security.Claims
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider Auth
+
+<div class="page-title">
+    <span class="material-symbols-outlined">dashboard</span>
+    <h1>Dashboard</h1>
+    <span class="role-badge">@roleName</span>
+</div>
+
+@if (role == "Admin")
+{
+    <div class="section-title">
+        <span class="material-symbols-outlined">monitoring</span> Panel de Administración
+    </div>
+    <div class="db-stat-grid">
+        <div class="stat-card sc--primary">
+            <div class="stat-value">@stats.UsuariosRegistrados</div>
+            <div class="stat-label">Usuarios del Sistema</div>
+            <span class="material-symbols-outlined stat-icon">people</span>
+        </div>
+        <div class="stat-card sc--purple">
+            <div class="stat-value">@stats.BloquesCadena</div>
+            <div class="stat-label">Bloques en Blockchain</div>
+            <span class="material-symbols-outlined stat-icon">link</span>
+        </div>
+        <div class="stat-card sc--success">
+            <div class="stat-value">@stats.PacientesTotal</div>
+            <div class="stat-label">Pacientes en Sistema</div>
+            <span class="material-symbols-outlined stat-icon">patients</span>
+        </div>
+        <div class="stat-card sc--warning">
+            <div class="stat-value">@stats.AtendidosTotal</div>
+            <div class="stat-label">Total Atendidos</div>
+            <span class="material-symbols-outlined stat-icon">check_circle</span>
+        </div>
+    </div>
+
+    <div class="db-action-grid">
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/users")'>
+            <div class="action-icon ai--primary">
+                <span class="material-symbols-outlined">manage_accounts</span>
+            </div>
+            <div class="action-text">
+                <h4>Gestionar Usuarios</h4>
+                <p>Crear, editar o eliminar usuarios del sistema</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/blockchain")'>
+            <div class="action-icon ai--purple">
+                <span class="material-symbols-outlined">link</span>
+            </div>
+            <div class="action-text">
+                <h4>Blockchain / Integridad</h4>
+                <p>Verificar integridad de registros</p>
+            </div>
+        </div>
+    </div>
+}
+else if (role == "Recepcionista")
+{
+    <div class="section-title">
+        <span class="material-symbols-outlined">today</span> Recepción - Resumen del Día
+    </div>
+    <div class="db-stat-grid">
+        <div class="stat-card sc--primary">
+            <div class="stat-value">@stats.PacientesHoy</div>
+            <div class="stat-label">Registrados Hoy</div>
+            <span class="material-symbols-outlined stat-icon">person_add</span>
+        </div>
+        <div class="stat-card sc--warning">
+            <div class="stat-value">@stats.EnEspera</div>
+            <div class="stat-label">Esperando Atención</div>
+            <span class="material-symbols-outlined stat-icon">hourglass_empty</span>
+        </div>
+        <div class="stat-card sc--success">
+            <div class="stat-value">@stats.AtendidosHoy</div>
+            <div class="stat-label">Atendidos Hoy</div>
+            <span class="material-symbols-outlined stat-icon">check_circle</span>
+        </div>
+    </div>
+
+    <div class="db-action-grid">
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/patients/register")'>
+            <div class="action-icon ai--success">
+                <span class="material-symbols-outlined">person_add</span>
+            </div>
+            <div class="action-text">
+                <h4>Registrar Paciente</h4>
+                <p>Nuevo paciente o registrar atención</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/patients")'>
+            <div class="action-icon ai--primary">
+                <span class="material-symbols-outlined">search</span>
+            </div>
+            <div class="action-text">
+                <h4>Buscar Pacientes</h4>
+                <p>Buscar pacientes registrados</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/waiting-list")'>
+            <div class="action-icon ai--warning">
+                <span class="material-symbols-outlined">list_alt</span>
+            </div>
+            <div class="action-text">
+                <h4>Lista de Espera</h4>
+                <p>Ver pacientes pendientes</p>
+            </div>
+        </div>
+    </div>
+}
+else if (role == "Enfermero")
+{
+    <div class="section-title">
+        <span class="material-symbols-outlined">monitor_heart</span> Enfermería - Pacientes Pendientes
+    </div>
+    <div class="db-stat-grid">
+        <div class="stat-card sc--warning">
+            <div class="stat-value">@stats.EnEspera</div>
+            <div class="stat-label">Esperando Triage</div>
+            <span class="material-symbols-outlined stat-icon">emergency</span>
+        </div>
+        <div class="stat-card sc--error">
+            <div class="stat-value">@stats.Emergencias</div>
+            <div class="stat-label">Emergencias</div>
+            <span class="material-symbols-outlined stat-icon">warning</span>
+        </div>
+        <div class="stat-card sc--primary">
+            <div class="stat-value">@stats.PacientesHoy</div>
+            <div class="stat-label">Pacientes Hoy</div>
+            <span class="material-symbols-outlined stat-icon">patients</span>
+        </div>
+    </div>
+
+    <div class="db-action-grid">
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/triage")'>
+            <div class="action-icon ai--error">
+                <span class="material-symbols-outlined">stethoscope</span>
+            </div>
+            <div class="action-text">
+                <h4>Realizar Triage</h4>
+                <p>Clasificar pacientes en espera</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/waiting-list")'>
+            <div class="action-icon ai--warning">
+                <span class="material-symbols-outlined">list_alt</span>
+            </div>
+            <div class="action-text">
+                <h4>Lista de Espera</h4>
+                <p>Ver pacientes pendientes de triage</p>
+            </div>
+        </div>
+    </div>
+}
+else if (role == "Medico")
+{
+    <div class="section-title">
+        <span class="material-symbols-outlined">medical_services</span> Médico - Pacientes en Consulta
+    </div>
+    <div class="db-stat-grid">
+        <div class="stat-card sc--primary">
+            <div class="stat-value">@stats.EnConsulta</div>
+            <div class="stat-label">En Consulta</div>
+            <span class="material-symbols-outlined stat-icon">personal_injury</span>
+        </div>
+        <div class="stat-card sc--success">
+            <div class="stat-value">@stats.AtendidosHoy</div>
+            <div class="stat-label">Atendidos Hoy</div>
+            <span class="material-symbols-outlined stat-icon">check_circle</span>
+        </div>
+        <div class="stat-card sc--warning">
+            <div class="stat-value">@stats.EnEspera</div>
+            <div class="stat-label">Esperando Consulta</div>
+            <span class="material-symbols-outlined stat-icon">hourglass_empty</span>
+        </div>
+    </div>
+
+    <div class="db-action-grid">
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/diagnosis")'>
+            <div class="action-icon ai--primary">
+                <span class="material-symbols-outlined">stethoscope</span>
+            </div>
+            <div class="action-text">
+                <h4>Atender Paciente</h4>
+                <p>Diagnosticar y recetar tratamiento</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/waiting-list")'>
+            <div class="action-icon ai--warning">
+                <span class="material-symbols-outlined">list_alt</span>
+            </div>
+            <div class="action-text">
+                <h4>Lista de Espera</h4>
+                <p>Ver pacientes en espera de consulta</p>
+            </div>
+        </div>
+        <div class="action-card" @onclick='() => Navigation.NavigateTo("/attended-list")'>
+            <div class="action-icon ai--success">
+                <span class="material-symbols-outlined">history</span>
+            </div>
+            <div class="action-text">
+                <h4>Atendidos Hoy</h4>
+                <p>Ver pacientes ya atendidos</p>
+            </div>
+        </div>
+    </div>
+}
+
+@if (recentPatients.Count > 0)
+{
+    <div class="section-title" style="margin-top: 8px;">
+        <span class="material-symbols-outlined">schedule</span>
+        Últimos Pacientes en Espera
+    </div>
+    <MudPaper Elevation="1" Style="overflow: hidden;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Paciente</th>
+                    <th>Estado</th>
+                    <th>Llegada</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in recentPatients)
+                {
+                    <tr>
+                        <td style="font-weight: 500;">@p.Patient?.NombreApellido</td>
+                        <td>
+                            <span class="status-badge @GetStatusClass(p.Estado)">@GetStatusText(p.Estado)</span>
+                        </td>
+                        <td style="color: var(--text-muted);">@p.FechaLlegada.ToLocalTime().ToString("HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </MudPaper>
+}
+
+<style>
+    .db-stat-grid   { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .db-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 28px; }
+
+    .sc--primary { border-left: 4px solid var(--primary); }
+    .sc--primary .stat-value { color: var(--primary); }
+    .sc--success { border-left: 4px solid var(--success); }
+    .sc--success .stat-value { color: var(--success); }
+    .sc--warning { border-left: 4px solid var(--warning); }
+    .sc--warning .stat-value { color: var(--warning); }
+    .sc--error   { border-left: 4px solid var(--error); }
+    .sc--error   .stat-value { color: var(--error); }
+    .sc--purple  { border-left: 4px solid #7B3FCE; }
+    .sc--purple  .stat-value { color: #7B3FCE; }
+
+    .ai--primary { background: var(--primary-lt);  color: var(--primary); }
+    .ai--success { background: var(--success-lt);  color: var(--success); }
+    .ai--warning { background: var(--warning-lt);  color: var(--warning); }
+    .ai--error   { background: var(--error-lt);    color: var(--error); }
+    .ai--purple  { background: #F3E8FF; color: #7B3FCE; }
+</style>
+
+@code {
+    private DashboardStats stats = new();
+    private List<PatientRecord> recentPatients = new();
+    private string role = "";
+    private string roleName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await Auth.GetAuthenticationStateAsync();
+        var user = authState.User;
+        role = user.FindFirst(ClaimTypes.Role)?.Value ?? "";
+        roleName = role switch
+        {
+            "Admin" => "Administrador",
+            "Recepcionista" => "Recepción",
+            "Enfermero" => "Enfermería",
+            "Medico" => "Médico",
+            _ => role
+        };
+
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+
+        stats.UsuariosRegistrados = await Db.Users.CountAsync();
+        stats.BloquesCadena = await Db.Blocks.CountAsync();
+        stats.PacientesTotal = await Db.Patients.CountAsync();
+        stats.PacientesHoy = await Db.PatientRecords.CountAsync(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow);
+        stats.EnEspera = await Db.PatientRecords.CountAsync(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow && r.Estado != PatientStatus.Atendido);
+        stats.AtendidosHoy = await Db.PatientRecords.CountAsync(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow && r.Estado == PatientStatus.Atendido);
+        stats.AtendidosTotal = await Db.PatientRecords.CountAsync(r => r.Estado == PatientStatus.Atendido);
+        stats.Emergencias = await Db.PatientRecords.CountAsync(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow && r.Triage != null && r.Triage.Clasificacion == TriageCategory.Emergencia);
+        stats.EnConsulta = await Db.PatientRecords.CountAsync(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow && r.Estado == PatientStatus.EnConsulta);
+
+        recentPatients = await Db.PatientRecords
+            .Include(r => r.Patient)
+            .Where(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow && r.Estado != PatientStatus.Atendido)
+            .OrderByDescending(r => r.FechaLlegada)
+            .Take(10)
+            .ToListAsync();
+    }
+
+    private string GetStatusText(PatientStatus status) => status switch
+    {
+        PatientStatus.EnEspera => "Espera",
+        PatientStatus.EnTriage => "Triage",
+        PatientStatus.EnConsulta => "Consulta",
+        PatientStatus.Atendido => "Atendido",
+        _ => "?"
+    };
+
+    private string GetStatusClass(PatientStatus status) => status switch
+    {
+        PatientStatus.EnEspera => "status-espera",
+        PatientStatus.EnTriage => "status-triage",
+        PatientStatus.EnConsulta => "status-consulta",
+        PatientStatus.Atendido => "status-atendido",
+        _ => ""
+    };
+
+    private class DashboardStats
+    {
+        public int UsuariosRegistrados { get; set; }
+        public int BloquesCadena { get; set; }
+        public int PacientesTotal { get; set; }
+        public int PacientesHoy { get; set; }
+        public int EnEspera { get; set; }
+        public int AtendidosHoy { get; set; }
+        public int AtendidosTotal { get; set; }
+        public int Emergencias { get; set; }
+        public int EnConsulta { get; set; }
+    }
+}

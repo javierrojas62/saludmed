@@ -1,0 +1,162 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="theme" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudPopoverProvider />
+
+<div class="layout-container">
+    <AuthorizeView>
+        <Authorized>
+            <NavMenu />
+        </Authorized>
+    </AuthorizeView>
+    <main class="main-content">
+        <div class="page-header">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="user-info">
+                        <span class="material-symbols-outlined">account_circle</span>
+                        <span class="user-name">@context.User.Identity?.Name</span>
+                        <span class="role-badge">@GetRole(context.User)</span>
+                    </div>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+        <div class="page-content">
+            @Body
+        </div>
+    </main>
+</div>
+
+<style>
+    @@media (max-width: 768px) {
+        .layout-container { flex-direction: column; }
+    }
+</style>
+
+@code {
+    private MudTheme theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1976d2",
+            Secondary = "#455a64",
+            Background = "#eef0f5",
+            Surface = "#ffffff",
+            TextPrimary = "#1a1a2e",
+            TextSecondary = "#546e7a",
+            DrawerBackground = "#ffffff",
+            AppbarBackground = "#ffffff",
+            ActionDefault = "#607d8b",
+            ActionDisabled = "#b0bec5",
+            Divider = "#e8ecf1",
+            DividerLight = "#f0f2f7",
+            TableLines = "#e8ecf1",
+            LinesDefault = "#dde2e8",
+            LinesInputs = "#dde2e8",
+            Dark = "#0d1b2a",
+            DarkDarken = "#091421",
+            Error = "#d32f2f",
+            Info = "#0288d1",
+            Success = "#388e3c",
+            Warning = "#f57c00"
+        },
+        Typography = new Typography
+        {
+            Default = new Default
+            {
+                FontFamily = new[] { "Inter", "Segoe UI", "Arial", "sans-serif" },
+                FontSize = "0.9375rem",
+                FontWeight = 400,
+                LineHeight = 1.6,
+                LetterSpacing = "0.01em"
+            },
+            H1 = new H1
+            {
+                FontSize = "2.25rem",
+                FontWeight = 700,
+                LineHeight = 1.2
+            },
+            H2 = new H2
+            {
+                FontSize = "1.875rem",
+                FontWeight = 700,
+                LineHeight = 1.25
+            },
+            H3 = new H3
+            {
+                FontSize = "1.5rem",
+                FontWeight = 600,
+                LineHeight = 1.3
+            },
+            H4 = new H4
+            {
+                FontSize = "1.25rem",
+                FontWeight = 600,
+                LineHeight = 1.35
+            },
+            H5 = new H5
+            {
+                FontSize = "1.1rem",
+                FontWeight = 600,
+                LineHeight = 1.4
+            },
+            H6 = new H6
+            {
+                FontSize = "1rem",
+                FontWeight = 600,
+                LineHeight = 1.4
+            },
+            Subtitle1 = new Subtitle1
+            {
+                FontSize = "0.9375rem",
+                FontWeight = 500
+            },
+            Subtitle2 = new Subtitle2
+            {
+                FontSize = "0.8125rem",
+                FontWeight = 500,
+                LetterSpacing = "0.01em"
+            },
+            Body1 = new Body1
+            {
+                FontSize = "0.9375rem",
+                FontWeight = 400
+            },
+            Body2 = new Body2
+            {
+                FontSize = "0.8125rem",
+                FontWeight = 400
+            },
+            Button = new Button
+            {
+                FontSize = "0.9375rem",
+                FontWeight = 600,
+                LineHeight = 1.5,
+                LetterSpacing = "0.02em"
+            },
+            Caption = new Caption
+            {
+                FontSize = "0.75rem",
+                FontWeight = 400
+            },
+            Overline = new Overline
+            {
+                FontSize = "0.6875rem",
+                FontWeight = 600,
+                LetterSpacing = "0.08em"
+            }
+        }
+    };
+
+    private string GetRole(System.Security.Principal.IPrincipal? user)
+    {
+        if (user?.Identity is System.Security.Claims.ClaimsIdentity ci)
+        {
+            var role = ci.FindFirst(ClaimTypes.Role)?.Value;
+            return role ?? "";
+        }
+        return "";
+    }
+}

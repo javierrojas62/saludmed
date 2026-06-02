@@ -1,0 +1,734 @@
+@page "/diagnosis"
+@attribute [Authorize(Roles = "Medico")]
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@using SaludMed.Domain.Interfaces
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+@inject IBlockchainService Blockchain
+
+<div class="page-title">
+    <span class="material-symbols-outlined">stethoscope</span>
+    <h1>Atención Médica</h1>
+</div>
+
+@{
+    var emCount = consultRecords.Count(r => r.Triage?.Clasificacion == TriageCategory.Emergencia);
+}
+
+<div class="dx-layout">
+
+    <!-- ── Panel izquierdo: pacientes + triage ── -->
+    <div>
+
+        <!-- Lista de pacientes -->
+        <div class="dx-panel">
+            <div class="dx-panel-header">
+                <span class="material-symbols-outlined">group</span>
+                Pacientes en Consulta
+                <div class="dx-header-badges">
+                    <span class="dx-count">@consultRecords.Count</span>
+                    @if (emCount > 0)
+                    {
+                        <span class="dx-em-badge">@emCount EMERG.</span>
+                    }
+                </div>
+            </div>
+
+            @if (consultRecords.Count == 0)
+            {
+                <div class="dx-empty">
+                    <span class="material-symbols-outlined" style="color:var(--success);">check_circle</span>
+                    <p>Sin pacientes pendientes</p>
+                </div>
+            }
+            else
+            {
+                <div class="dx-patient-list">
+                    @foreach (var rec in consultRecords)
+                    {
+                        <div class="dx-patient @(selectedRecordId == rec.Id ? "dx-patient--active" : "") @GetPatientPriorityClass(rec.Triage)"
+                             @onclick="() => SelectPatient(rec.Id)">
+                            <div class="dx-priority-strip"></div>
+                            <div class="dx-patient-body">
+                                <div class="dx-patient-name">@rec.Patient?.NombreApellido</div>
+                                <div class="dx-patient-meta">
+                                    @if (rec.Triage != null)
+                                    {
+                                        <span class="triage-badge @GetTriageBadgeClass(rec.Triage.Clasificacion)">
+                                            <span class="dot"></span>
+                                            @GetTriageText(rec.Triage.Clasificacion)
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="triage-badge triage-sin-triage">Sin triage</span>
+                                    }
+                                </div>
+                            </div>
+                            @if (selectedRecordId == rec.Id)
+                            {
+                                <span class="material-symbols-outlined dx-patient-check">check_circle</span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Info de enfermería al seleccionar -->
+        @if (selectedRecordId != null)
+        {
+            var triage = consultRecords.FirstOrDefault(r => r.Id == selectedRecordId)?.Triage;
+            var pat    = consultRecords.FirstOrDefault(r => r.Id == selectedRecordId)?.Patient;
+
+            @if (triage != null)
+            {
+                <div class="triage-info-card @GetTriageInfoClass(triage.Clasificacion)" style="margin-top:14px;">
+                    <div class="triage-info-header">
+                        <div class="triage-info-dot" style="background:@triage.Color;"></div>
+                        <div style="flex:1;min-width:0;">
+                            <span class="triage-info-label" style="color:@triage.Color;">
+                                @GetTriageText(triage.Clasificacion)
+                            </span>
+                            @if (pat != null)
+                            {
+                                <div class="dx-pat-subtitle">@pat.NombreApellido · @pat.Edad años · DNI @pat.DNI</div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="dx-motivo">
+                        <span class="dx-motivo-label">Motivo de consulta</span>
+                        @triage.MotivoConsulta
+                    </div>
+
+                    <div class="dx-vitals-grid">
+                        @if (triage.FrecuenciaCardiaca > 0)
+                        {
+                            <div class="dx-vital">
+                                <div class="dx-vital-icon" style="background:#FEE2E2;color:#DC2626;">
+                                    <span class="material-symbols-outlined">favorite</span>
+                                </div>
+                                <div>
+                                    <div class="dx-vital-label">FC</div>
+                                    <div class="dx-vital-val">@triage.FrecuenciaCardiaca <small>lpm</small></div>
+                                </div>
+                            </div>
+                        }
+                        @if (!string.IsNullOrEmpty(triage.SaturacionOxigeno))
+                        {
+                            <div class="dx-vital">
+                                <div class="dx-vital-icon" style="background:#DBEAFE;color:#2563EB;">
+                                    <span class="material-symbols-outlined">air</span>
+                                </div>
+                                <div>
+                                    <div class="dx-vital-label">Sat O₂</div>
+                                    <div class="dx-vital-val">@triage.SaturacionOxigeno<small>%</small></div>
+                                </div>
+                            </div>
+                        }
+                        @if (!string.IsNullOrEmpty(triage.PresionArterial))
+                        {
+                            <div class="dx-vital">
+                                <div class="dx-vital-icon" style="background:#EDE9FE;color:#7C3AED;">
+                                    <span class="material-symbols-outlined">bloodtype</span>
+                                </div>
+                                <div>
+                                    <div class="dx-vital-label">PA</div>
+                                    <div class="dx-vital-val">@triage.PresionArterial</div>
+                                </div>
+                            </div>
+                        }
+                        @if (!string.IsNullOrEmpty(triage.HGT))
+                        {
+                            <div class="dx-vital">
+                                <div class="dx-vital-icon" style="background:#FEF3C7;color:#D97706;">
+                                    <span class="material-symbols-outlined">water_drop</span>
+                                </div>
+                                <div>
+                                    <div class="dx-vital-label">HGT</div>
+                                    <div class="dx-vital-val">@triage.HGT</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="dx-notriage-notice" style="margin-top:14px;">
+                    <span class="material-symbols-outlined">info</span>
+                    Este paciente no tiene datos de triage registrados
+                </div>
+            }
+        }
+    </div>
+
+    <!-- ── Panel derecho: diagnóstico y tratamiento ── -->
+    <div class="dx-panel">
+
+        @if (selectedRecordId == null)
+        {
+            <div class="dx-panel-header">
+                <span class="material-symbols-outlined">assignment</span>
+                Diagnóstico y Tratamiento
+            </div>
+            <div class="dx-form-empty">
+                <span class="material-symbols-outlined dx-form-empty-icon">stethoscope</span>
+                <div class="dx-form-empty-title">Seleccione un paciente</div>
+                <div class="dx-form-empty-sub">Elija un paciente de la lista izquierda para comenzar la atención médica</div>
+            </div>
+        }
+        else
+        {
+            var nombre = consultRecords.FirstOrDefault(r => r.Id == selectedRecordId)?.Patient?.NombreApellido;
+
+            <div class="dx-panel-header">
+                <span class="material-symbols-outlined">assignment</span>
+                Diagnóstico y Tratamiento
+                <span class="dx-selected-name">@nombre</span>
+            </div>
+
+            <div class="dx-form">
+
+                <!-- Diagnóstico con datalist (fix: elimina flecha SVG gigante de MudSelect) -->
+                <div class="dx-form-field">
+                    <label class="dx-label">Diagnóstico *</label>
+                    <div class="dx-input-wrap">
+                        <span class="material-symbols-outlined dx-input-icon">medical_information</span>
+                        <input type="text"
+                               class="dx-text-input"
+                               list="dx-tpl-list"
+                               placeholder="Seleccione de plantillas o escriba libremente…"
+                               value="@selectedDiagnosis"
+                               @oninput="e => selectedDiagnosis = e.Value?.ToString() ?? string.Empty" />
+                        <datalist id="dx-tpl-list">
+                            @foreach (var d in diagnosisTemplates)
+                            {
+                                <option value="@d.Nombre">@d.Nombre</option>
+                            }
+                        </datalist>
+                    </div>
+                    <span class="dx-hint">Escriba libremente o elija una plantilla de diagnóstico</span>
+                </div>
+
+                <!-- Tratamiento -->
+                <div class="dx-form-field">
+                    <label class="dx-label">Tratamiento *</label>
+                    <MudTextField @bind-Value="tratamiento"
+                                  Lines="4" Immediate="true" Variant="Variant.Outlined"
+                                  Placeholder="Describa el tratamiento indicado…" />
+                </div>
+
+                <!-- Observaciones -->
+                <div class="dx-form-field">
+                    <label class="dx-label">Observaciones / Historia Clínica</label>
+                    <MudTextField @bind-Value="observaciones"
+                                  Lines="5" Immediate="true" Variant="Variant.Outlined"
+                                  Placeholder="Notas adicionales, antecedentes, evolución clínica…" />
+                </div>
+
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="alert-banner alert-error">
+                        <span class="material-symbols-outlined">error</span>
+                        @error
+                    </div>
+                }
+
+                <button class="dx-submit-btn @(saved ? "dx-submit-btn--saved" : "")"
+                        @onclick="SaveDiagnosis" disabled="@loading" type="button">
+                    @if (saved)
+                    {
+                        <span class="material-symbols-outlined dx-submit-icon">check_circle</span>
+                        <span>Atención guardada</span>
+                    }
+                    else if (loading)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" Class="me-2" />
+                        <span>Guardando…</span>
+                    }
+                    else
+                    {
+                        <span class="material-symbols-outlined dx-submit-icon">task_alt</span>
+                        <span>Finalizar Atención</span>
+                    }
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Toast de éxito propio — position:fixed, sin dependencia de MudSnackbar -->
+@if (toastVisible)
+{
+    <div class="dx-toast">
+        <div class="dx-toast-icon-wrap">
+            <span class="material-symbols-outlined">check_circle</span>
+        </div>
+        <div class="dx-toast-body">
+            <div class="dx-toast-title">Paciente atendido correctamente</div>
+            <div class="dx-toast-sub">El diagnóstico fue guardado en el sistema</div>
+        </div>
+    </div>
+}
+
+<style>
+    .dx-layout {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        gap: 20px;
+        align-items: start;
+    }
+    .dx-panel {
+        background: var(--surface);
+        border-radius: var(--r-lg);
+        border: 1px solid var(--border);
+        box-shadow: var(--sh-sm);
+        overflow: hidden;
+    }
+    .dx-panel-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 18px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        border-bottom: 1px solid var(--border);
+        background: #F8FAFC;
+    }
+    .dx-panel-header .material-symbols-outlined { font-size: 15px; color: var(--primary); }
+    .dx-header-badges { margin-left: auto; display: flex; gap: 5px; align-items: center; }
+    .dx-count {
+        background: var(--primary-lt);
+        color: var(--primary-dk);
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: var(--r-full);
+    }
+    .dx-em-badge {
+        background: #FEE2E2;
+        color: #B91C1C;
+        font-size: 0.65rem;
+        font-weight: 800;
+        padding: 2px 7px;
+        border-radius: var(--r-full);
+        letter-spacing: 0.04em;
+        animation: pulse-em 2s ease-in-out infinite;
+    }
+    @@keyframes pulse-em {
+        0%, 100% { opacity: 1; }
+        50%       { opacity: 0.6; }
+    }
+    .dx-selected-name {
+        margin-left: auto;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--success);
+        background: var(--success-lt);
+        padding: 2px 10px;
+        border-radius: var(--r-full);
+        text-transform: none;
+        letter-spacing: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 200px;
+    }
+
+    /* Patient list */
+    .dx-patient-list {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 420px;
+        overflow-y: auto;
+    }
+    .dx-patient {
+        display: flex;
+        align-items: center;
+        padding: 11px 13px 11px 17px;
+        border-radius: var(--r);
+        border: 1.5px solid var(--border);
+        cursor: pointer;
+        transition: var(--t);
+        position: relative;
+        overflow: hidden;
+    }
+    .dx-patient:hover  { border-color: var(--success); background: var(--success-lt); }
+    .dx-patient--active { border-color: var(--success) !important; background: var(--success-lt) !important; }
+
+    /* Colored priority strip */
+    .dx-priority-strip {
+        position: absolute;
+        left: 0; top: 0; bottom: 0;
+        width: 4px;
+    }
+    .dx-patient--emergencia .dx-priority-strip { background: #DC2626; }
+    .dx-patient--urgencia   .dx-priority-strip { background: #D97706; }
+    .dx-patient--verde      .dx-priority-strip { background: #059669; }
+    .dx-patient--notriage   .dx-priority-strip { background: #CBD5E1; }
+
+    .dx-patient-body { flex: 1; min-width: 0; }
+    .dx-patient-name {
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text);
+        margin-bottom: 5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .dx-patient-meta { display: flex; }
+    .dx-patient-check { color: var(--success); font-size: 20px; margin-left: 8px; flex-shrink: 0; }
+    .dx-empty {
+        padding: 36px 16px;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .dx-empty .material-symbols-outlined { font-size: 36px; display: block; margin-bottom: 8px; }
+    .dx-empty p { margin: 0; font-size: 0.875rem; }
+
+    /* Right panel empty state */
+    .dx-form-empty {
+        padding: 56px 24px;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .dx-form-empty-icon { font-size: 52px; display: block; margin-bottom: 14px; color: #CBD5E1; }
+    .dx-form-empty-title { font-size: 1rem; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+    .dx-form-empty-sub   { font-size: 0.85rem; line-height: 1.5; }
+
+    /* No-triage notice */
+    .dx-notriage-notice {
+        display: flex; align-items: center; gap: 8px;
+        padding: 12px 14px;
+        background: #F8FAFC;
+        border: 1px solid var(--border);
+        border-radius: var(--r);
+        font-size: 0.82rem;
+        color: var(--text-muted);
+    }
+    .dx-notriage-notice .material-symbols-outlined { font-size: 17px; }
+
+    /* Triage info card enhancements */
+    .dx-pat-subtitle {
+        font-size: 0.73rem;
+        color: var(--text-2);
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .dx-motivo {
+        font-size: 0.875rem;
+        color: var(--text);
+        margin-bottom: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .dx-motivo-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--text-muted);
+    }
+
+    /* Vitals grid */
+    .dx-vitals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .dx-vital {
+        display: flex; align-items: center; gap: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r);
+        padding: 8px 10px;
+    }
+    .dx-vital-icon {
+        width: 30px; height: 30px;
+        border-radius: 7px;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+    }
+    .dx-vital-icon .material-symbols-outlined { font-size: 15px; }
+    .dx-vital-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .dx-vital-val   { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .dx-vital-val small { font-size: 0.7rem; font-weight: 400; color: var(--text-muted); }
+
+    /* Diagnosis form */
+    .dx-form { padding: 20px 22px; display: flex; flex-direction: column; gap: 18px; }
+    .dx-form-field { display: flex; flex-direction: column; gap: 6px; }
+    .dx-label {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: var(--text-2);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+    .dx-hint { font-size: 0.75rem; color: var(--text-muted); }
+
+    /* Datalist input (replaces MudSelect — no giant arrow SVG) */
+    .dx-input-wrap { position: relative; }
+    .dx-input-icon {
+        position: absolute;
+        left: 12px; top: 50%; transform: translateY(-50%);
+        font-size: 18px; color: var(--text-muted); pointer-events: none;
+    }
+    .dx-text-input {
+        width: 100%;
+        padding: 11px 14px 11px 40px;
+        font-size: 0.95rem;
+        font-family: inherit;
+        border: 1.5px solid var(--border);
+        border-radius: var(--r);
+        background: var(--surface);
+        color: var(--text);
+        outline: none;
+        transition: var(--t);
+        box-sizing: border-box;
+    }
+    .dx-text-input:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
+    }
+
+    /* Submit button */
+    .dx-submit-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 14px 20px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        font-family: inherit;
+        letter-spacing: 0.01em;
+        border: none;
+        border-radius: var(--r);
+        cursor: pointer;
+        transition: background 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+        background: var(--success);
+        color: #fff;
+        box-shadow: 0 2px 8px rgba(5,150,105,0.3);
+    }
+    .dx-submit-btn:hover:not(:disabled) {
+        background: #047857;
+        box-shadow: 0 4px 14px rgba(5,150,105,0.4);
+    }
+    .dx-submit-btn:active:not(:disabled) { transform: scale(0.99); }
+    .dx-submit-btn:disabled { opacity: 0.75; cursor: not-allowed; }
+    .dx-submit-btn--saved {
+        background: #059669 !important;
+        box-shadow: 0 2px 12px rgba(5,150,105,0.35) !important;
+        animation: dx-saved-pulse 0.4s ease-out;
+    }
+    @@keyframes dx-saved-pulse {
+        0%   { transform: scale(1); }
+        40%  { transform: scale(1.02); }
+        100% { transform: scale(1); }
+    }
+    .dx-submit-icon { font-size: 18px; }
+
+    /* Custom toast — completamente independiente de MudBlazor Snackbar */
+    .dx-toast {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 18px;
+        background: #fff;
+        border-radius: 12px;
+        border-left: 4px solid #059669;
+        box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+        min-width: 270px;
+        max-width: 340px;
+        pointer-events: none;
+        animation: dx-toast-slide-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @@keyframes dx-toast-slide-in {
+        from { opacity: 0; transform: translateX(28px) translateY(-6px); }
+        to   { opacity: 1; transform: translateX(0) translateY(0); }
+    }
+    .dx-toast-icon-wrap {
+        flex-shrink: 0;
+        width: 32px; height: 32px;
+        background: #D1FAE5;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .dx-toast-icon-wrap .material-symbols-outlined { font-size: 18px; color: #059669; }
+    .dx-toast-title {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #1e293b;
+        line-height: 1.3;
+    }
+    .dx-toast-sub {
+        font-size: 0.775rem;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    @@media (max-width: 900px) {
+        .dx-layout { grid-template-columns: 1fr; }
+        .dx-toast { right: 12px; left: 12px; min-width: unset; }
+    }
+</style>
+
+@code {
+    private List<PatientRecord> consultRecords = new();
+    private List<DiagnosisTemplate> diagnosisTemplates = new();
+    private int? selectedRecordId;
+    private string selectedDiagnosis = string.Empty;
+    private string tratamiento = string.Empty;
+    private string observaciones = string.Empty;
+    private string error = string.Empty;
+    private bool loading;
+    private bool saved;
+    private bool toastVisible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+        consultRecords = await Db.PatientRecords
+            .Include(r => r.Patient)
+            .Include(r => r.Triage)
+            .Where(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow
+                        && (r.Estado == PatientStatus.EnConsulta || r.Estado == PatientStatus.EnTriage))
+            .OrderBy(r => r.Triage != null && r.Triage.Clasificacion == TriageCategory.Emergencia ? 0 :
+                           r.Triage != null && r.Triage.Clasificacion == TriageCategory.UrgenciaMenor ? 1 : 2)
+            .ThenBy(r => r.FechaLlegada)
+            .ToListAsync();
+
+        diagnosisTemplates = await Db.DiagnosisTemplates.ToListAsync();
+    }
+
+    private void SelectPatient(int id)
+    {
+        selectedRecordId = id;
+        selectedDiagnosis = string.Empty;
+        tratamiento = string.Empty;
+        observaciones = string.Empty;
+        error = string.Empty;
+        saved = false;
+        toastVisible = false;
+    }
+
+    private async Task SaveDiagnosis()
+    {
+        if (selectedRecordId == null)
+        {
+            error = "Seleccione un paciente de la lista";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(selectedDiagnosis) || string.IsNullOrWhiteSpace(tratamiento))
+        {
+            error = "Diagnóstico y tratamiento son obligatorios";
+            return;
+        }
+
+        loading = true;
+        error = string.Empty;
+
+        try
+        {
+            var authState = await AuthState.GetAuthenticationStateAsync();
+            var userId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (userId == null)
+            {
+                error = "Usuario no autenticado";
+                loading = false;
+                return;
+            }
+
+            var diagnosis = new Diagnosis
+            {
+                PatientRecordId = selectedRecordId.Value,
+                Diagnostico = selectedDiagnosis,
+                Tratamiento = tratamiento,
+                Observaciones = observaciones,
+                FechaHora = DateTime.UtcNow,
+                MedicoId = int.Parse(userId)
+            };
+
+            Db.Diagnoses.Add(diagnosis);
+
+            var record = await Db.PatientRecords.FindAsync(selectedRecordId.Value);
+            if (record != null)
+            {
+                record.Estado = PatientStatus.Atendido;
+                record.FechaAtencion = DateTime.UtcNow;
+            }
+
+            await Db.SaveChangesAsync();
+
+            var dataHash = $"{selectedRecordId}-{selectedDiagnosis}-{DateTime.UtcNow:O}";
+            await Blockchain.AddBlockAsync(selectedRecordId.Value, Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(dataHash))));
+
+            // Mostrar toast propio + estado en botón; loading queda true para bloquear doble clic
+            saved = true;
+            toastVisible = true;
+            StateHasChanged();
+            await Task.Delay(1100);
+
+            // Navegar — sin finally, sin Snackbar, sin re-render espurio
+            Navigation.NavigateTo("/waiting-list");
+        }
+        catch
+        {
+            error = "Ocurrió un error al guardar el diagnóstico. Intente nuevamente.";
+            loading = false; // Solo resetear loading en caso de error
+        }
+        // Sin bloque finally: después de NavigateTo el componente se destruye,
+        // no hay razón para disparar un StateHasChanged() adicional.
+    }
+
+    private string GetPatientPriorityClass(Triage? triage) => triage?.Clasificacion switch
+    {
+        TriageCategory.Emergencia    => "dx-patient--emergencia",
+        TriageCategory.UrgenciaMenor => "dx-patient--urgencia",
+        TriageCategory.SinUrgencia   => "dx-patient--verde",
+        _ => "dx-patient--notriage"
+    };
+
+    private string GetTriageBadgeClass(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "triage-emergencia",
+        TriageCategory.UrgenciaMenor => "triage-urgencia",
+        TriageCategory.SinUrgencia   => "triage-verde",
+        _ => "triage-sin-triage"
+    };
+
+    private string GetTriageText(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "EMERGENCIA",
+        TriageCategory.UrgenciaMenor => "Urgencia",
+        TriageCategory.SinUrgencia   => "Sin urgencia",
+        _ => "?"
+    };
+
+    private string GetTriageInfoClass(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "triage-info-emergencia",
+        TriageCategory.UrgenciaMenor => "triage-info-urgencia",
+        TriageCategory.SinUrgencia   => "triage-info-verde",
+        _ => ""
+    };
+}

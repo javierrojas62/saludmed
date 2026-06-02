@@ -1,0 +1,128 @@
+@page "/blockchain"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Interfaces
+@using BlockEnt = SaludMed.Domain.Entities.Block
+@inject AppDbContext Db
+@inject IBlockchainService Blockchain
+
+<div class="page-title">
+    <span class="material-symbols-outlined">link</span>
+    <h1>Blockchain - Integridad de Datos</h1>
+</div>
+
+<div class="chain-status @(chainValid ? "chain-ok" : "chain-error")">
+    <span class="material-symbols-outlined chain-icon">@(chainValid ? "verified_user" : "gpp_bad")</span>
+    <div>
+        <span class="chain-label">Estado de la cadena</span>
+        <span class="chain-value">@(chainValid ? "VÁLIDA — integridad confirmada" : "¡CORRUPTA! — integridad comprometida")</span>
+    </div>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="VerifyChain" Size="Size.Medium" Class="ms-auto">
+        <span class="material-symbols-outlined me-1">refresh</span>
+        Verificar
+    </MudButton>
+</div>
+
+<style>
+    .chain-status {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 20px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+        border: 1.5px solid;
+    }
+    .chain-ok {
+        background: #f0faf1;
+        border-color: #a5d6a7;
+        color: #1b5e20;
+    }
+    .chain-error {
+        background: #fff5f5;
+        border-color: #ffcdd2;
+        color: #b71c1c;
+    }
+    .chain-icon {
+        font-size: 24px;
+        flex-shrink: 0;
+    }
+    .chain-ok .chain-icon { color: #2e7d32; }
+    .chain-error .chain-icon { color: #c62828; }
+    .chain-label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        opacity: 0.7;
+        margin-bottom: 1px;
+    }
+    .chain-value {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+</style>
+
+<MudPaper Elevation="1" Class="pa-5">
+    <MudTable Items="blocks" Hover="true" Bordered="false" Striped="false" Dense="true">
+        <ColGroup>
+            <col style="width: 5%;" />
+            <col style="width: 15%;" />
+            <col style="width: 20%;" />
+            <col style="width: 20%;" />
+            <col style="width: 10%;" />
+            <col style="width: 10%;" />
+            <col style="width: 20%;" />
+        </ColGroup>
+        <HeaderContent>
+            <MudTh>#</MudTh>
+            <MudTh>Timestamp</MudTh>
+            <MudTh>Hash</MudTh>
+            <MudTh>Hash Anterior</MudTh>
+            <MudTh>Nonce</MudTh>
+            <MudTh>Record ID</MudTh>
+            <MudTh>Data Hash</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Index">@context.Index</MudTd>
+            <MudTd DataLabel="Timestamp">@context.Timestamp.ToLocalTime().ToString("g")</MudTd>
+            <MudTd DataLabel="Hash" Style="font-family: monospace; font-size: 11px;">@TruncateHash(context.Hash)</MudTd>
+            <MudTd DataLabel="Prev Hash" Style="font-family: monospace; font-size: 11px;">@TruncateHash(context.PreviousHash)</MudTd>
+            <MudTd DataLabel="Nonce">@context.Nonce</MudTd>
+            <MudTd DataLabel="Record">@context.PatientRecordId</MudTd>
+            <MudTd DataLabel="Data" Style="font-family: monospace; font-size: 11px;">@TruncateHash(context.DataHash)</MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private List<BlockEnt> blocks = new();
+    private bool chainValid;
+
+    protected override async Task OnInitializedAsync()
+    {
+        blocks = await Db.Blocks.OrderBy(b => b.Index).ToListAsync();
+        if (blocks.Count > 0)
+        {
+            chainValid = await Blockchain.VerifyChainAsync();
+        }
+        else
+        {
+            chainValid = true;
+        }
+    }
+
+    private async Task VerifyChain()
+    {
+        chainValid = await Blockchain.VerifyChainAsync();
+    }
+
+    private string TruncateHash(string hash)
+    {
+        if (string.IsNullOrEmpty(hash) || hash.Length <= 16) return hash;
+        return hash[..16] + "...";
+    }
+}

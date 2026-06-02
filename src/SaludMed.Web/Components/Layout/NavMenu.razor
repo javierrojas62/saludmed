@@ -1,0 +1,221 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+
+<nav class="side-nav">
+    <div class="nav-brand">
+        <span class="material-symbols-outlined nav-brand-icon">local_hospital</span>
+        <span class="nav-brand-text">SaludMed</span>
+    </div>
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <p class="nav-section-title">Administración</p>
+            <a href="/dashboard" class="nav-link @(IsActive("/dashboard"))">
+                <span class="material-symbols-outlined">dashboard</span>
+                Dashboard
+            </a>
+            <a href="/users" class="nav-link @(IsActive("/users"))">
+                <span class="material-symbols-outlined">manage_accounts</span>
+                Gestionar Usuarios
+            </a>
+            <a href="/blockchain" class="nav-link @(IsActive("/blockchain"))">
+                <span class="material-symbols-outlined">hub</span>
+                Blockchain
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Recepcionista">
+        <Authorized>
+            <p class="nav-section-title">Recepción</p>
+            <a href="/patients/register" class="nav-link @(IsActive("/patients/register"))">
+                <span class="material-symbols-outlined">person_add</span>
+                Registrar Paciente
+            </a>
+            <a href="/patients" class="nav-link @(IsActive("/patients"))">
+                <span class="material-symbols-outlined">group</span>
+                Lista de Pacientes
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Recepcionista,Enfermero,Medico">
+        <Authorized>
+            <p class="nav-section-title">Atención</p>
+            <a href="/waiting-list" class="nav-link @(IsActive("/waiting-list"))">
+                <span class="material-symbols-outlined">hourglass_empty</span>
+                Pacientes en Espera
+            </a>
+            <a href="/attended-list" class="nav-link @(IsActive("/attended-list"))">
+                <span class="material-symbols-outlined">task_alt</span>
+                Pacientes Atendidos
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Enfermero">
+        <Authorized>
+            <p class="nav-section-title">Enfermería</p>
+            <a href="/triage" class="nav-link @(IsActive("/triage"))">
+                <span class="material-symbols-outlined">monitor_heart</span>
+                Realizar Triage
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Medico">
+        <Authorized>
+            <p class="nav-section-title">Médico</p>
+            <a href="/diagnosis" class="nav-link @(IsActive("/diagnosis"))">
+                <span class="material-symbols-outlined">stethoscope</span>
+                Atender Paciente
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView>
+        <Authorized>
+            <p class="nav-section-title">Cuenta</p>
+            <a href="/change-password" class="nav-link @(IsActive("/change-password"))">
+                <span class="material-symbols-outlined">key</span>
+                Cambiar Contraseña
+            </a>
+        </Authorized>
+    </AuthorizeView>
+
+    <div class="nav-footer">
+        <a href="/logout" class="nav-logout">
+            <span class="material-symbols-outlined">logout</span>
+            Cerrar Sesión
+        </a>
+    </div>
+</nav>
+
+<style>
+    .side-nav {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 270px;
+        height: 100vh;
+        background: #0f1f33;
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        overflow-y: auto;
+        z-index: 100;
+        border-right: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* Brand */
+    .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 22px 22px 18px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        margin-bottom: 8px;
+        flex-shrink: 0;
+    }
+    .nav-brand-icon {
+        font-size: 28px;
+        color: #4da3ff;
+    }
+    .nav-brand-text {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.01em;
+    }
+
+    /* Section labels */
+    .nav-section-title {
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #7fa8cc;
+        padding: 18px 22px 5px;
+        margin: 0;
+    }
+
+    /* Nav links */
+    .nav-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px 10px 18px;
+        margin: 2px 10px;
+        border-radius: 10px;
+        color: #cce0f5;
+        font-size: 0.9rem;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s, color 0.15s;
+        cursor: pointer;
+    }
+    .nav-link .material-symbols-outlined {
+        font-size: 20px;
+        flex-shrink: 0;
+        color: #7fa8cc;
+        transition: color 0.15s;
+    }
+    .nav-link:hover {
+        background: rgba(77,163,255,0.12);
+        color: #ffffff;
+    }
+    .nav-link:hover .material-symbols-outlined {
+        color: #4da3ff;
+    }
+    .nav-link.active {
+        background: rgba(77,163,255,0.2);
+        color: #ffffff;
+        font-weight: 600;
+    }
+    .nav-link.active .material-symbols-outlined {
+        color: #4da3ff;
+    }
+
+    /* Footer / logout */
+    .nav-footer {
+        margin-top: auto;
+        padding: 12px 10px 20px;
+        border-top: 1px solid rgba(255,255,255,0.07);
+        flex-shrink: 0;
+    }
+    .nav-logout {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        color: #f87171;
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+        transition: background 0.15s;
+        width: 100%;
+    }
+    .nav-logout .material-symbols-outlined {
+        font-size: 20px;
+    }
+    .nav-logout:hover {
+        background: rgba(248,113,113,0.12);
+    }
+
+    @@media (max-width: 768px) {
+        .side-nav { width: 100%; height: auto; position: relative; }
+    }
+</style>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = null!;
+
+    private string IsActive(string href)
+    {
+        var current = Nav.ToBaseRelativePath(Nav.Uri);
+        return current.TrimStart('/').Equals(href.TrimStart('/'), StringComparison.OrdinalIgnoreCase)
+            ? "active"
+            : string.Empty;
+    }
+}

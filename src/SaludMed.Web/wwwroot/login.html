@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SaludMed - Iniciar Sesión</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #eef0f5;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(ellipse at 30% 20%, rgba(25,118,210,0.06) 0%, transparent 60%),
+                        radial-gradient(ellipse at 70% 80%, rgba(56,142,60,0.04) 0%, transparent 60%);
+            pointer-events: none;
+            z-index: 0;
+        }
+        .login-card {
+            background: white;
+            border-radius: 20px;
+            padding: 44px 40px 36px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.04);
+            position: relative;
+            z-index: 1;
+            animation: fadeUp 0.4s ease-out;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .logo {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+        .logo-icon {
+            font-size: 52px;
+            color: #1976d2;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .logo h1 {
+            font-size: 26px;
+            font-weight: 700;
+            color: #0d1b2a;
+            margin: 0;
+        }
+        .logo p {
+            color: #78909c;
+            font-size: 0.875rem;
+            margin-top: 4px;
+        }
+        .form-group {
+            margin-bottom: 18px;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #37474f;
+            margin-bottom: 6px;
+        }
+        .input-wrapper {
+            position: relative;
+        }
+        .input-wrapper .icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #b0bec5;
+            font-size: 20px;
+            pointer-events: none;
+        }
+        .input-wrapper input {
+            width: 100%;
+            padding: 13px 14px 13px 46px;
+            border: 1.5px solid #e0e4e8;
+            border-radius: 12px;
+            font-size: 0.9375rem;
+            font-family: inherit;
+            transition: all 0.2s ease;
+            background: #fafbfc;
+            color: #1a1a2e;
+        }
+        .input-wrapper input:focus {
+            outline: none;
+            border-color: #1976d2;
+            background: white;
+            box-shadow: 0 0 0 4px rgba(25,118,210,0.08);
+        }
+        .input-wrapper input::placeholder {
+            color: #b0bec5;
+        }
+        .error-box {
+            background: #ffebee;
+            border: 1px solid #ffcdd2;
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 18px;
+            color: #c62828;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            display: none;
+            animation: shake 0.3s ease;
+        }
+        .error-box.show { display: block; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+        .btn-login {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #1976d2, #1565c0);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(25,118,210,0.25);
+        }
+        .btn-login:hover {
+            background: linear-gradient(135deg, #1565c0, #0d47a1);
+            box-shadow: 0 6px 20px rgba(25,118,210,0.35);
+            transform: translateY(-1px);
+        }
+        .btn-login:active {
+            transform: translateY(0);
+        }
+        .btn-login:disabled {
+            background: #90caf9;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .footer-links {
+            text-align: center;
+            margin-top: 22px;
+        }
+        .footer-links a {
+            color: #1976d2;
+            text-decoration: none;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+        .footer-links a:hover { color: #0d47a1; text-decoration: underline; }
+        .loader {
+            width: 18px; height: 18px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            display: none;
+        }
+        .loader.show { display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @@media (max-width: 480px) {
+            .login-card { padding: 32px 24px 28px; border-radius: 16px; }
+            .logo-icon { font-size: 44px; }
+            .logo h1 { font-size: 22px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="logo">
+            <span class="material-symbols-outlined logo-icon">local_hospital</span>
+            <h1>SaludMed</h1>
+            <p>Sistema de Gestión Clínica</p>
+        </div>
+
+        <div id="error" class="error-box">
+            Usuario o contraseña incorrectos
+        </div>
+
+        <form method="POST" action="/login" onsubmit="return onSubmit(event)">
+            <div class="form-group">
+                <label for="username">Usuario</label>
+                <div class="input-wrapper">
+                    <span class="material-symbols-outlined icon">person</span>
+                    <input type="text" id="username" name="username" placeholder="Ingrese su usuario" required autocomplete="username" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Contraseña</label>
+                <div class="input-wrapper">
+                    <span class="material-symbols-outlined icon">lock</span>
+                    <input type="password" id="password" name="password" placeholder="Ingrese su contraseña" required autocomplete="current-password" />
+                </div>
+            </div>
+
+            <button type="submit" id="submitBtn" class="btn-login">
+                <span class="material-symbols-outlined">login</span>
+                Iniciar Sesión
+                <span id="loader" class="loader"></span>
+            </button>
+        </form>
+
+        <div class="footer-links">
+            <a href="/recovery" target="_self">¿Olvidó su contraseña?</a>
+        </div>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('error') === '1') {
+            document.getElementById('error').textContent = 'Complete todos los campos';
+            document.getElementById('error').classList.add('show');
+        } else if (params.get('error') === '2') {
+            document.getElementById('error').textContent = 'Usuario o contraseña incorrectos';
+            document.getElementById('error').classList.add('show');
+        }
+
+        function onSubmit(e) {
+            const btn = document.getElementById('submitBtn');
+            const loader = document.getElementById('loader');
+            const icon = btn.querySelector('.material-symbols-outlined');
+            btn.disabled = true;
+            loader.classList.add('show');
+            if (icon) icon.style.display = 'none';
+            return true;
+        }
+    </script>
+</body>
+</html>

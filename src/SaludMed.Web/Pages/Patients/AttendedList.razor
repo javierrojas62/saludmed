@@ -1,0 +1,368 @@
+@page "/attended-list"
+@attribute [Authorize(Roles = "Recepcionista,Enfermero,Medico")]
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+
+<div class="page-title">
+    <span class="material-symbols-outlined">task_alt</span>
+    <h1>Pacientes Atendidos Hoy</h1>
+    <span class="al-total-badge">@attendedPatients.Count atendidos</span>
+</div>
+
+@{
+    var emCount   = attendedPatients.Count(r => r.Triage?.Clasificacion == TriageCategory.Emergencia);
+    var urgCount  = attendedPatients.Count(r => r.Triage?.Clasificacion == TriageCategory.UrgenciaMenor);
+    var verdeCount= attendedPatients.Count(r => r.Triage?.Clasificacion == TriageCategory.SinUrgencia);
+    var sinTriage = attendedPatients.Count(r => r.Triage == null);
+    var withTime  = attendedPatients.Where(r => r.FechaAtencion.HasValue).ToList();
+    var avgMin    = withTime.Count > 0
+        ? (int)withTime.Average(r => (r.FechaAtencion!.Value - r.FechaLlegada).TotalMinutes)
+        : 0;
+}
+
+<!-- ── Stats bar ── -->
+<div class="al-stats">
+    <div class="al-stat al-stat--em">
+        <div class="al-stat-icon">
+            <span class="material-symbols-outlined">warning</span>
+        </div>
+        <div>
+            <div class="al-stat-val">@emCount</div>
+            <div class="al-stat-label">Emergencias</div>
+        </div>
+    </div>
+    <div class="al-stat al-stat--urg">
+        <div class="al-stat-icon">
+            <span class="material-symbols-outlined">priority_high</span>
+        </div>
+        <div>
+            <div class="al-stat-val">@urgCount</div>
+            <div class="al-stat-label">Urgencias</div>
+        </div>
+    </div>
+    <div class="al-stat al-stat--verde">
+        <div class="al-stat-icon">
+            <span class="material-symbols-outlined">check_circle</span>
+        </div>
+        <div>
+            <div class="al-stat-val">@verdeCount</div>
+            <div class="al-stat-label">Sin urgencia</div>
+        </div>
+    </div>
+    <div class="al-stat al-stat--time">
+        <div class="al-stat-icon">
+            <span class="material-symbols-outlined">schedule</span>
+        </div>
+        <div>
+            <div class="al-stat-val">@(avgMin > 0 ? $"{avgMin} min" : "—")</div>
+            <div class="al-stat-label">Espera promedio</div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Tabla de atendidos ── -->
+<div class="al-panel">
+
+    @if (attendedPatients.Count == 0)
+    {
+        <div class="al-empty">
+            <span class="material-symbols-outlined">hourglass_empty</span>
+            <div class="al-empty-title">Sin pacientes atendidos</div>
+            <div class="al-empty-sub">Los pacientes finalizados hoy aparecerán aquí</div>
+        </div>
+    }
+    else
+    {
+        <table class="al-table">
+            <thead>
+                <tr>
+                    <th style="width:4%;">#</th>
+                    <th style="width:22%;">Paciente</th>
+                    <th style="width:12%;">Prioridad</th>
+                    <th style="width:24%;">Diagnóstico</th>
+                    <th style="width:21%;">Tratamiento</th>
+                    <th style="width:9%;">Llegada</th>
+                    <th style="width:8%;">Espera</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int rowIndex = 0; }
+                @foreach (var rec in attendedPatients)
+                {
+                    rowIndex++;
+                    var waitMin = rec.FechaAtencion.HasValue
+                        ? (int)(rec.FechaAtencion.Value - rec.FechaLlegada).TotalMinutes
+                        : -1;
+                    var waitText = waitMin >= 0
+                        ? (waitMin < 60 ? $"{waitMin} min" : $"{waitMin / 60}h {waitMin % 60}m")
+                        : "—";
+                    var priorityClass = GetRowPriorityClass(rec.Triage);
+
+                    <tr class="al-row @priorityClass">
+                        <td class="al-td-num">@rowIndex</td>
+                        <td>
+                            <div class="al-patient-name">@rec.Patient?.NombreApellido</div>
+                            <div class="al-patient-meta">DNI @rec.Patient?.DNI · @rec.Patient?.Edad años</div>
+                        </td>
+                        <td>
+                            @if (rec.Triage != null)
+                            {
+                                <span class="triage-badge @GetTriageBadgeClass(rec.Triage.Clasificacion)">
+                                    <span class="dot"></span>
+                                    @GetTriageText(rec.Triage.Clasificacion)
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="triage-badge triage-sin-triage">Sin triage</span>
+                            }
+                        </td>
+                        <td>
+                            @if (rec.Diagnosis != null)
+                            {
+                                <div class="al-dx-text" title="@rec.Diagnosis.Diagnostico">@rec.Diagnosis.Diagnostico</div>
+                            }
+                            else
+                            {
+                                <span class="al-no-data">Sin diagnóstico</span>
+                            }
+                        </td>
+                        <td>
+                            @if (rec.Diagnosis != null && !string.IsNullOrEmpty(rec.Diagnosis.Tratamiento))
+                            {
+                                <div class="al-tx-text" title="@rec.Diagnosis.Tratamiento">@rec.Diagnosis.Tratamiento</div>
+                            }
+                            else
+                            {
+                                <span class="al-no-data">—</span>
+                            }
+                        </td>
+                        <td class="al-td-time">
+                            <div>@rec.FechaLlegada.ToLocalTime().ToString("HH:mm")</div>
+                            @if (rec.FechaAtencion.HasValue)
+                            {
+                                <div class="al-atendido-time">→ @rec.FechaAtencion.Value.ToLocalTime().ToString("HH:mm")</div>
+                            }
+                        </td>
+                        <td>
+                            <span class="al-wait @GetWaitClass(waitMin)">@waitText</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<style>
+    /* Page title badge */
+    .al-total-badge {
+        margin-left: auto;
+        background: var(--success-lt);
+        color: var(--success);
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 3px 12px;
+        border-radius: var(--r-full);
+    }
+
+    /* Stats bar */
+    .al-stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .al-stat {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        padding: 14px 18px;
+        box-shadow: var(--sh-sm);
+    }
+    .al-stat-icon {
+        width: 40px; height: 40px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+    }
+    .al-stat-icon .material-symbols-outlined { font-size: 20px; }
+    .al-stat-val   { font-size: 1.4rem; font-weight: 700; color: var(--text); line-height: 1; }
+    .al-stat-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+
+    .al-stat--em    .al-stat-icon { background: #FEE2E2; color: #DC2626; }
+    .al-stat--urg   .al-stat-icon { background: #FEF3C7; color: #D97706; }
+    .al-stat--verde .al-stat-icon { background: #D1FAE5; color: #059669; }
+    .al-stat--time  .al-stat-icon { background: var(--primary-lt); color: var(--primary); }
+    .al-stat--em    { border-left: 3px solid #DC2626; }
+    .al-stat--urg   { border-left: 3px solid #D97706; }
+    .al-stat--verde { border-left: 3px solid #059669; }
+    .al-stat--time  { border-left: 3px solid var(--primary); }
+
+    /* Table panel */
+    .al-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+        overflow: hidden;
+    }
+
+    /* Empty state */
+    .al-empty {
+        padding: 60px 24px;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .al-empty .material-symbols-outlined { font-size: 44px; display: block; margin-bottom: 12px; color: #CBD5E1; }
+    .al-empty-title { font-size: 1rem; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+    .al-empty-sub   { font-size: 0.85rem; }
+
+    /* Table */
+    .al-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .al-table thead tr {
+        background: #F8FAFC;
+        border-bottom: 1px solid var(--border);
+    }
+    .al-table th {
+        padding: 10px 14px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        text-align: left;
+    }
+    .al-row {
+        border-bottom: 1px solid var(--border);
+        transition: var(--t);
+    }
+    .al-row:last-child { border-bottom: none; }
+    .al-row:hover { background: #F8FAFC; }
+    .al-row td { padding: 12px 14px; vertical-align: middle; }
+
+    /* Priority left border per row */
+    .al-row--emergencia td:first-child { border-left: 4px solid #DC2626; }
+    .al-row--urgencia   td:first-child { border-left: 4px solid #D97706; }
+    .al-row--verde      td:first-child { border-left: 4px solid #059669; }
+    .al-row--notriage   td:first-child { border-left: 4px solid #CBD5E1; }
+
+    .al-td-num {
+        color: var(--text-muted);
+        font-size: 0.8rem;
+        font-weight: 500;
+        text-align: center;
+    }
+    .al-patient-name {
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text);
+    }
+    .al-patient-meta {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+    .al-dx-text {
+        font-size: 0.85rem;
+        color: var(--text);
+        font-weight: 500;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .al-tx-text {
+        font-size: 0.82rem;
+        color: var(--text-2);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .al-no-data { font-size: 0.8rem; color: var(--text-muted); }
+    .al-td-time {
+        font-size: 0.82rem;
+        color: var(--text-2);
+        white-space: nowrap;
+    }
+    .al-atendido-time { color: var(--success); font-size: 0.78rem; margin-top: 2px; }
+    .al-wait {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: var(--r-full);
+    }
+    .al-wait--fast   { background: #D1FAE5; color: #047857; }
+    .al-wait--normal { background: #FEF3C7; color: #B45309; }
+    .al-wait--slow   { background: #FEE2E2; color: #B91C1C; }
+    .al-wait--none   { color: var(--text-muted); }
+
+    @@media (max-width: 900px) {
+        .al-stats { grid-template-columns: 1fr 1fr; }
+        .al-table { display: block; overflow-x: auto; }
+    }
+    @@media (max-width: 600px) {
+        .al-stats { grid-template-columns: 1fr; }
+    }
+</style>
+
+@code {
+    private List<PatientRecord> attendedPatients = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+        attendedPatients = await Db.PatientRecords
+            .Include(r => r.Patient)
+            .Include(r => r.Diagnosis)
+            .Include(r => r.Triage)
+            .Where(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow
+                        && r.Estado == PatientStatus.Atendido)
+            .OrderByDescending(r => r.FechaAtencion)
+            .ToListAsync();
+    }
+
+    private string GetRowPriorityClass(Triage? triage) => triage?.Clasificacion switch
+    {
+        TriageCategory.Emergencia    => "al-row--emergencia",
+        TriageCategory.UrgenciaMenor => "al-row--urgencia",
+        TriageCategory.SinUrgencia   => "al-row--verde",
+        _ => "al-row--notriage"
+    };
+
+    private string GetWaitClass(int minutes) => minutes switch
+    {
+        < 0  => "al-wait--none",
+        < 30 => "al-wait--fast",
+        < 60 => "al-wait--normal",
+        _    => "al-wait--slow"
+    };
+
+    private string GetTriageBadgeClass(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "triage-emergencia",
+        TriageCategory.UrgenciaMenor => "triage-urgencia",
+        TriageCategory.SinUrgencia   => "triage-verde",
+        _ => "triage-sin-triage"
+    };
+
+    private string GetTriageText(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "EMERGENCIA",
+        TriageCategory.UrgenciaMenor => "Urgencia",
+        TriageCategory.SinUrgencia   => "Sin urgencia",
+        _ => "?"
+    };
+}

@@ -1,0 +1,393 @@
+@page "/triage"
+@attribute [Authorize(Roles = "Enfermero")]
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+
+<div class="page-title">
+    <span class="material-symbols-outlined">monitor_heart</span>
+    <h1>Triage y Signos Vitales</h1>
+</div>
+
+<div class="triage-layout">
+
+    <!-- ── Panel izquierdo: selección de paciente ── -->
+    <div class="tp-panel">
+        <div class="tp-panel-header">
+            <span class="material-symbols-outlined">group</span>
+            Pacientes en Espera
+            <span class="tp-count">@pendingRecords.Count</span>
+        </div>
+
+        @if (pendingRecords.Count == 0)
+        {
+            <div class="tp-empty">
+                <span class="material-symbols-outlined" style="color:var(--success);">check_circle</span>
+                <p>Sin pacientes pendientes</p>
+            </div>
+        }
+        else
+        {
+            <div class="tp-patient-list">
+                @foreach (var rec in pendingRecords)
+                {
+                    <div class="tp-patient @(selectedRecordId == rec.Id ? "tp-patient--active" : "")"
+                         @onclick="() => selectedRecordId = rec.Id">
+                        <div class="tp-patient-body">
+                            <div class="tp-patient-name">@rec.Patient?.NombreApellido</div>
+                            <div class="tp-patient-meta">
+                                <span class="material-symbols-outlined">badge</span>
+                                @rec.Patient?.DNI
+                                <span style="margin-left:6px;" class="material-symbols-outlined">schedule</span>
+                                @rec.FechaLlegada.ToLocalTime().ToString("HH:mm")
+                            </div>
+                        </div>
+                        @if (selectedRecordId == rec.Id)
+                        {
+                            <span class="material-symbols-outlined tp-patient-check">check_circle</span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- ── Panel derecho: formulario de triage ── -->
+    <div class="tp-panel">
+        <div class="tp-panel-header">
+            <span class="material-symbols-outlined">assignment</span>
+            Datos del Triage
+            @if (selectedRecordId != null)
+            {
+                var nombre = pendingRecords.FirstOrDefault(r => r.Id == selectedRecordId)?.Patient?.NombreApellido;
+                <span class="tp-selected-name">@nombre</span>
+            }
+        </div>
+
+        <div class="tp-form">
+
+            <!-- Motivo de consulta -->
+            <div class="tp-section">
+                <div class="tp-section-label">Motivo de Consulta *</div>
+                <MudTextField @bind-Value="motivo"
+                              Placeholder="Describa brevemente el motivo de consulta..."
+                              Lines="3" Immediate="true" Variant="Variant.Outlined" />
+            </div>
+
+            <!-- Selector de urgencia -->
+            <div class="tp-section">
+                <div class="tp-section-label">Nivel de Urgencia *</div>
+                <div class="triage-selector">
+                    <button type="button"
+                            class="triage-card @(clasificacion == TriageCategory.Emergencia ? "triage-card--emergencia" : "")"
+                            @onclick="() => clasificacion = TriageCategory.Emergencia">
+                        <div class="triage-card-indicator triage-ind--emergencia"></div>
+                        <div>
+                            <div class="triage-card-name">Emergencia</div>
+                            <div class="triage-card-desc">Paciente crítico</div>
+                        </div>
+                    </button>
+                    <button type="button"
+                            class="triage-card @(clasificacion == TriageCategory.UrgenciaMenor ? "triage-card--urgencia" : "")"
+                            @onclick="() => clasificacion = TriageCategory.UrgenciaMenor">
+                        <div class="triage-card-indicator triage-ind--urgencia"></div>
+                        <div>
+                            <div class="triage-card-name">Urgencia</div>
+                            <div class="triage-card-desc">Atención rápida</div>
+                        </div>
+                    </button>
+                    <button type="button"
+                            class="triage-card @(clasificacion == TriageCategory.SinUrgencia ? "triage-card--verde" : "")"
+                            @onclick="() => clasificacion = TriageCategory.SinUrgencia">
+                        <div class="triage-card-indicator triage-ind--verde"></div>
+                        <div>
+                            <div class="triage-card-name">Sin Urgencia</div>
+                            <div class="triage-card-desc">Paciente estable</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Signos vitales -->
+            <div class="tp-section">
+                <div class="tp-section-label">Signos Vitales</div>
+                <div class="tp-vitals-grid">
+                    <div class="tp-vital">
+                        <div class="tp-vital-icon" style="background:#FEE2E2;color:#DC2626;">
+                            <span class="material-symbols-outlined">favorite</span>
+                        </div>
+                        <div class="tp-vital-field">
+                            <MudTextField @bind-Value="fc" Label="Frec. Cardíaca (lpm)"
+                                          InputType="InputType.Number" Immediate="true" Variant="Variant.Outlined" />
+                        </div>
+                    </div>
+                    <div class="tp-vital">
+                        <div class="tp-vital-icon" style="background:#DBEAFE;color:#2563EB;">
+                            <span class="material-symbols-outlined">air</span>
+                        </div>
+                        <div class="tp-vital-field">
+                            <MudTextField @bind-Value="sat" Label="Sat. Oxígeno (%)"
+                                          Immediate="true" Variant="Variant.Outlined" />
+                        </div>
+                    </div>
+                    <div class="tp-vital">
+                        <div class="tp-vital-icon" style="background:#EDE9FE;color:#7C3AED;">
+                            <span class="material-symbols-outlined">bloodtype</span>
+                        </div>
+                        <div class="tp-vital-field">
+                            <MudTextField @bind-Value="pa" Label="Presión Arterial (ej: 120/80)"
+                                          Immediate="true" Variant="Variant.Outlined" />
+                        </div>
+                    </div>
+                    <div class="tp-vital">
+                        <div class="tp-vital-icon" style="background:#FEF3C7;color:#D97706;">
+                            <span class="material-symbols-outlined">water_drop</span>
+                        </div>
+                        <div class="tp-vital-field">
+                            <MudTextField @bind-Value="hgt" Label="HGT — Glucemia"
+                                          Immediate="true" Variant="Variant.Outlined" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Error -->
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert-banner alert-error">
+                    <span class="material-symbols-outlined">error</span>
+                    @error
+                </div>
+            }
+
+            <!-- Submit -->
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       OnClick="SaveTriage" Disabled="loading" Size="Size.Large">
+                @if (loading)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Color="Color.Inherit" />
+                }
+                <span class="material-symbols-outlined me-1">save</span>
+                Guardar Triage
+            </MudButton>
+
+        </div>
+    </div>
+</div>
+
+<style>
+    .triage-layout {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 20px;
+        align-items: start;
+    }
+    .tp-panel {
+        background: var(--surface);
+        border-radius: var(--r-lg);
+        border: 1px solid var(--border);
+        box-shadow: var(--sh-sm);
+        overflow: hidden;
+    }
+    .tp-panel-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 18px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        border-bottom: 1px solid var(--border);
+        background: #F8FAFC;
+    }
+    .tp-panel-header .material-symbols-outlined { font-size: 15px; color: var(--primary); }
+    .tp-count {
+        margin-left: auto;
+        background: var(--primary-lt);
+        color: var(--primary-dk);
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 1px 8px;
+        border-radius: var(--r-full);
+    }
+    .tp-selected-name {
+        margin-left: auto;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--primary);
+        background: var(--primary-lt);
+        padding: 2px 10px;
+        border-radius: var(--r-full);
+        text-transform: none;
+        letter-spacing: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 200px;
+    }
+
+    /* Patient list */
+    .tp-patient-list {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 560px;
+        overflow-y: auto;
+    }
+    .tp-patient {
+        display: flex;
+        align-items: center;
+        padding: 11px 13px;
+        border-radius: var(--r);
+        border: 1.5px solid var(--border);
+        cursor: pointer;
+        transition: var(--t);
+        background: var(--surface);
+    }
+    .tp-patient:hover { border-color: var(--primary); background: var(--primary-lt); }
+    .tp-patient--active { border-color: var(--primary) !important; background: var(--primary-lt) !important; }
+    .tp-patient-body { flex: 1; min-width: 0; }
+    .tp-patient-name {
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-bottom: 3px;
+    }
+    .tp-patient-meta {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+    .tp-patient-meta .material-symbols-outlined { font-size: 13px; }
+    .tp-patient-check { color: var(--primary); font-size: 20px; margin-left: 8px; flex-shrink: 0; }
+    .tp-empty {
+        padding: 40px 16px;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .tp-empty .material-symbols-outlined { font-size: 38px; display: block; margin-bottom: 8px; }
+    .tp-empty p { margin: 0; font-size: 0.875rem; }
+
+    /* Form */
+    .tp-form { padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
+    .tp-section { display: flex; flex-direction: column; gap: 8px; }
+    .tp-section-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--text-2);
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+    }
+
+    /* Vitals */
+    .tp-vitals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tp-vital { display: flex; align-items: flex-start; gap: 8px; }
+    .tp-vital-icon {
+        width: 34px; height: 34px;
+        border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0; margin-top: 8px;
+    }
+    .tp-vital-icon .material-symbols-outlined { font-size: 17px; }
+    .tp-vital-field { flex: 1; min-width: 0; }
+
+    @@media (max-width: 900px) {
+        .triage-layout { grid-template-columns: 1fr; }
+        .triage-selector { grid-template-columns: 1fr; }
+        .tp-vitals-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+@code {
+    private List<PatientRecord> pendingRecords = new();
+    private int? selectedRecordId;
+    private string motivo = string.Empty;
+    private TriageCategory clasificacion = TriageCategory.SinUrgencia;
+    private string fc = string.Empty;
+    private string sat = string.Empty;
+    private string pa = string.Empty;
+    private string hgt = string.Empty;
+    private string error = string.Empty;
+    private bool loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+        pendingRecords = await Db.PatientRecords
+            .Include(r => r.Patient)
+            .Where(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow
+                        && (r.Estado == PatientStatus.EnEspera || r.Estado == PatientStatus.EnTriage)
+                        && r.Triage == null)
+            .OrderBy(r => r.FechaLlegada)
+            .ToListAsync();
+    }
+
+    private async Task SaveTriage()
+    {
+        if (selectedRecordId == null)
+        {
+            error = "Seleccione un paciente de la lista";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            error = "Ingrese el motivo de consulta";
+            return;
+        }
+
+        loading = true;
+        error = string.Empty;
+
+        try
+        {
+            var authState = await AuthState.GetAuthenticationStateAsync();
+            var userId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (userId == null) { error = "Usuario no autenticado"; loading = false; return; }
+
+            var triage = new Triage
+            {
+                PatientRecordId = selectedRecordId.Value,
+                MotivoConsulta = motivo,
+                Clasificacion = clasificacion,
+                FrecuenciaCardiaca = int.TryParse(fc, out var f) ? f : 0,
+                SaturacionOxigeno = sat,
+                PresionArterial = pa,
+                HGT = hgt,
+                FechaHora = DateTime.UtcNow,
+                EnfermeroId = int.Parse(userId)
+            };
+
+            Db.Triages.Add(triage);
+
+            var record = await Db.PatientRecords.FindAsync(selectedRecordId.Value);
+            if (record != null)
+            {
+                record.Estado = PatientStatus.EnConsulta;
+            }
+
+            await Db.SaveChangesAsync();
+            Navigation.NavigateTo("/waiting-list");
+        }
+        catch
+        {
+            error = "Ocurrió un error al guardar el triage. Intente nuevamente.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

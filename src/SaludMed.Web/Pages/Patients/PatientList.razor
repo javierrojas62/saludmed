@@ -1,0 +1,174 @@
+@page "/patients"
+@attribute [Authorize(Roles = "Recepcionista")]
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+
+<div class="page-title">
+    <span class="material-symbols-outlined">patients</span>
+    <h1>Pacientes Registrados</h1>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Medium"
+               OnClick='() => Navigation.NavigateTo("/patients/register")'
+               Style="margin-left:auto;">
+        <span class="material-symbols-outlined me-1">person_add</span>
+        Nuevo Ingreso
+    </MudButton>
+</div>
+
+<div class="pl-search-card">
+    <div class="pl-search-row">
+        <div class="pl-search-input-wrap">
+            <span class="material-symbols-outlined pl-search-icon">search</span>
+            <input type="text" class="pl-search-input"
+                   placeholder="Buscar por DNI o nombre…"
+                   @bind="searchTerm" @bind:event="oninput"
+                   @onkeydown="OnSearchKeyDown" />
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ReloadTable" Size="Size.Large" Class="pl-search-btn">
+            <span class="material-symbols-outlined">search</span>
+        </MudButton>
+    </div>
+</div>
+
+<MudPaper Elevation="1" Class="pa-0">
+    <MudTable @ref="table" ServerData="LoadPatients" Hover="true" Bordered="false" Striped="false">
+        <ColGroup>
+            <col style="width: 14%;" />
+            <col style="width: 26%;" />
+            <col style="width: 22%;" />
+            <col style="width: 9%;" />
+            <col style="width: 16%;" />
+            <col style="width: 13%;" />
+        </ColGroup>
+        <HeaderContent>
+            <MudTh>DNI</MudTh>
+            <MudTh>Nombre y Apellido</MudTh>
+            <MudTh>Domicilio</MudTh>
+            <MudTh>Edad</MudTh>
+            <MudTh>Obra Social</MudTh>
+            <MudTh>Acciones</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="DNI">
+                <span style="font-family:monospace;font-weight:600;font-size:0.9rem;">@context.DNI</span>
+            </MudTd>
+            <MudTd DataLabel="Nombre">
+                <span style="font-weight:600;">@context.NombreApellido</span>
+            </MudTd>
+            <MudTd DataLabel="Domicilio">
+                <span style="color:var(--text-2);font-size:0.875rem;">@context.Domicilio</span>
+            </MudTd>
+            <MudTd DataLabel="Edad">@context.Edad años</MudTd>
+            <MudTd DataLabel="Obra Social">
+                @if (context.ObraSocial && !string.IsNullOrEmpty(context.ObraSocialNombre))
+                {
+                    <span class="pl-os-badge">
+                        <span class="material-symbols-outlined" style="font-size:12px;">health_and_safety</span>
+                        @context.ObraSocialNombre
+                    </span>
+                }
+                else
+                {
+                    <span style="color:var(--text-muted);font-size:0.8rem;">Sin cobertura</span>
+                }
+            </MudTd>
+            <MudTd DataLabel="Acciones">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                           OnClick='() => Navigation.NavigateTo("/patients/register?dni=" + context.DNI)'>
+                    <span class="material-symbols-outlined" style="font-size:15px;margin-right:3px;">login</span>
+                    Registrar Ingreso
+                </MudButton>
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new int[]{25, 50, 100}" />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+<style>
+    .pl-search-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+        padding: 16px 20px;
+        margin-bottom: 16px;
+    }
+    .pl-search-row { display: flex; gap: 10px; align-items: center; }
+    .pl-search-input-wrap { flex: 1; position: relative; }
+    .pl-search-icon {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 19px;
+        color: var(--text-muted);
+        pointer-events: none;
+    }
+    .pl-search-input {
+        width: 100%;
+        padding: 11px 14px 11px 42px;
+        font-size: 0.95rem;
+        font-family: inherit;
+        border: 1.5px solid var(--border);
+        border-radius: var(--r);
+        background: var(--surface);
+        color: var(--text);
+        outline: none;
+        transition: var(--t);
+        box-sizing: border-box;
+    }
+    .pl-search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .pl-search-btn { min-width: 48px; }
+    .pl-os-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #D1FAE5;
+        color: #047857;
+        border: 1px solid #A7F3D0;
+        border-radius: var(--r-full);
+        padding: 3px 9px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+</style>
+
+@code {
+    private MudTable<Patient>? table;
+    private string searchTerm = string.Empty;
+
+    private async Task<TableData<Patient>> LoadPatients(TableState state, CancellationToken ct)
+    {
+        var query = Db.Patients.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+            query = query.Where(p =>
+                p.DNI.Contains(searchTerm) ||
+                p.NombreApellido.Contains(searchTerm));
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(p => p.FechaCreacion)
+            .Skip(state.Page * state.PageSize)
+            .Take(state.PageSize)
+            .ToListAsync(ct);
+
+        return new TableData<Patient> { TotalItems = total, Items = items };
+    }
+
+    private async Task ReloadTable()
+    {
+        if (table != null)
+            await table.ReloadServerData();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ReloadTable();
+    }
+}

@@ -1,0 +1,312 @@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+
+<div class="page-title">
+    <span class="material-symbols-outlined">people</span>
+    <h1>Gestión de Usuarios</h1>
+</div>
+
+<div style="display: flex; gap: 12px; align-items: center; margin-bottom: 16px;">
+    <MudTextField @bind-Value="searchTerm" Label="Buscar por nombre, DNI o usuario..." Variant="Variant.Outlined"
+                  Class="flex-grow-1" Immediate="false" @onkeydown="OnSearchKeyDown" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ReloadTable">
+        <span class="material-symbols-outlined">search</span>
+    </MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreate" Size="Size.Large" Class="mt-0" Style="white-space: nowrap;">
+        <span class="material-symbols-outlined me-1">add</span> Nuevo Usuario
+    </MudButton>
+</div>
+
+@if (!string.IsNullOrEmpty(_feedbackMessage))
+{
+    <div class="alert-banner @(_feedbackSuccess ? "alert-success" : "alert-error")" style="margin-bottom:16px;">
+        <span class="material-symbols-outlined">@(_feedbackSuccess ? "check_circle" : "error")</span>
+        @_feedbackMessage
+        <button @onclick="ClearFeedback" style="margin-left:auto;background:none;border:none;cursor:pointer;color:inherit;opacity:0.7;font-size:18px;padding:0 4px;line-height:1;">&times;</button>
+    </div>
+}
+
+<MudPaper Elevation="1" Class="pa-5" Style="overflow-x: auto;">
+    <MudTable @ref="table" ServerData="LoadUsers" Hover="true" Bordered="false" Striped="false" Dense="false">
+        <ColGroup>
+            <col style="width: 5%;" />
+            <col style="width: 20%;" />
+            <col style="width: 12%;" />
+            <col style="width: 12%;" />
+            <col style="width: 10%;" />
+            <col style="width: 15%;" />
+            <col style="width: 10%;" />
+            <col style="width: 16%;" />
+        </ColGroup>
+        <HeaderContent>
+            <MudTh>ID</MudTh>
+            <MudTh>Nombre y Apellido</MudTh>
+            <MudTh>DNI</MudTh>
+            <MudTh>Usuario</MudTh>
+            <MudTh>Rol</MudTh>
+            <MudTh>Categoría</MudTh>
+            <MudTh>Sexo</MudTh>
+            <MudTh>Acciones</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="ID">@context.Id</MudTd>
+            <MudTd DataLabel="Nombre"><strong>@context.NombreApellido</strong></MudTd>
+            <MudTd DataLabel="DNI">@context.DNI</MudTd>
+            <MudTd DataLabel="Usuario">@context.Usuario</MudTd>
+            <MudTd DataLabel="Rol">
+                <MudChip T="string" Size="Size.Small" Color="GetRoleColor(context.Rol)">@context.Rol.ToString()</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Categoría">@context.Categoria</MudTd>
+            <MudTd DataLabel="Sexo">@context.Sexo</MudTd>
+            <MudTd DataLabel="Acciones">
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => EditUser(context)">
+                    <span class="material-symbols-outlined">edit</span>
+                </MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="() => ConfirmDelete(context)">
+                    <span class="material-symbols-outlined">delete</span>
+                </MudButton>
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new int[]{25, 50, 100}" />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@if (_showDeleteDialog)
+{
+    <div class="modal-overlay" @onclick="() => { _deleteTarget = null; _showDeleteDialog = false; }">
+        <div class="modal-card" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>Confirmar eliminación</h3>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de eliminar a <strong>@_deleteTarget?.NombreApellido</strong>?</p>
+            </div>
+            <div class="modal-footer">
+                <MudButton Variant="Variant.Text" OnClick="@(() => { _deleteTarget = null; _showDeleteDialog = false; })" Size="Size.Large">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ExecuteDelete" Size="Size.Large">Eliminar</MudButton>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showDialog)
+{
+    <div class="modal-overlay" @onclick="CloseDialog">
+        <div class="modal-card" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>@(isEditing ? "Editar Usuario" : "Nuevo Usuario")</h3>
+                <button class="modal-close" @onclick="CloseDialog">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Usuario *</label>
+                    <input @bind-value="editUser.Usuario" @bind-value:event="oninput" placeholder="Ej: jperez" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>Nombre y Apellido *</label>
+                    <input @bind-value="editUser.NombreApellido" @bind-value:event="oninput" placeholder="Ej: Juan Pérez" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>DNI</label>
+                    <input @bind-value="editUser.DNI" @bind-value:event="oninput" placeholder="Ej: 12345678" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>Sexo</label>
+                    <select @bind-value="editUser.Sexo" @bind-value:event="onchange" class="form-input">
+                        <option value="Masculino">Masculino</option>
+                        <option value="Femenino">Femenino</option>
+                        <option value="N/E">No especifica</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Rol</label>
+                    <select @bind-value="editRolString" @bind-value:event="onchange" class="form-input">
+                        <option value="Admin">Administrador</option>
+                        <option value="Recepcionista">Recepcionista</option>
+                        <option value="Enfermero">Enfermero/a</option>
+                        <option value="Medico">Médico/a</option>
+                    </select>
+                </div>
+                @if (!isEditing)
+                {
+                    <div class="form-group">
+                        <label>Contraseña *</label>
+                        <input @bind-value="editPassword" @bind-value:event="oninput" type="password" placeholder="Ingrese una contraseña" class="form-input" />
+                    </div>
+                }
+                <div class="form-group">
+                    <label>Observaciones</label>
+                    <textarea @bind-value="editUser.Observaciones" @bind-value:event="oninput" placeholder="Opcional" class="form-input" rows="2"></textarea>
+                </div>
+            </div>
+                @if (!string.IsNullOrEmpty(_saveError))
+                {
+                    <div class="alert-banner alert-error" style="margin: 0 22px 12px;">
+                        <span class="material-symbols-outlined">error</span>
+                        @_saveError
+                    </div>
+                }
+            <div class="modal-footer">
+                <MudButton Variant="Variant.Text" OnClick="CloseDialog" Size="Size.Medium">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveUser" Size="Size.Medium">Guardar</MudButton>
+            </div>
+        </div>
+    </div>
+}
+
+
+@code {
+    private MudTable<User>? table;
+    private string searchTerm = string.Empty;
+    private bool _showDialog;
+    private bool _showDeleteDialog;
+    private bool isEditing;
+    private User editUser = new();
+    private string editPassword = string.Empty;
+    private string editRolString
+    {
+        get => editUser.Rol.ToString();
+        set => editUser.Rol = value switch
+        {
+            "Admin" => UserRole.Admin,
+            "Recepcionista" => UserRole.Recepcionista,
+            "Enfermero" => UserRole.Enfermero,
+            "Medico" => UserRole.Medico,
+            _ => UserRole.Recepcionista
+        };
+    }
+
+    private async Task<TableData<User>> LoadUsers(TableState state, CancellationToken ct)
+    {
+        var query = Db.Users.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+            query = query.Where(u =>
+                u.NombreApellido.Contains(searchTerm) ||
+                u.DNI.Contains(searchTerm) ||
+                u.Usuario.Contains(searchTerm));
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(u => u.NombreApellido)
+            .Skip(state.Page * state.PageSize)
+            .Take(state.PageSize)
+            .ToListAsync(ct);
+
+        return new TableData<User> { TotalItems = total, Items = items };
+    }
+
+    private async Task ReloadTable()
+    {
+        if (table != null)
+            await table.ReloadServerData();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ReloadTable();
+    }
+
+    private void OpenCreate()
+    {
+        editUser = new User { Sexo = "N/E", PuedeCambiarClave = true };
+        editPassword = string.Empty;
+        isEditing = false;
+        _showDialog = true;
+    }
+
+    private void EditUser(User user)
+    {
+        editUser = user;
+        isEditing = true;
+        _showDialog = true;
+    }
+
+    private string _saveError = "";
+    private string _feedbackMessage = "";
+    private bool _feedbackSuccess;
+
+    private async Task SaveUser()
+    {
+        _saveError = "";
+        _feedbackMessage = "";
+        if (string.IsNullOrWhiteSpace(editUser.Usuario) || string.IsNullOrWhiteSpace(editUser.NombreApellido))
+        {
+            _saveError = "Completá Usuario y Nombre para guardar";
+            return;
+        }
+        if (!isEditing && string.IsNullOrWhiteSpace(editPassword))
+        {
+            _saveError = "Ingresá una contraseña para el nuevo usuario";
+            return;
+        }
+        try
+        {
+            if (isEditing)
+            {
+                Db.Users.Update(editUser);
+            }
+            else
+            {
+                editUser.Clave = BCrypt.Net.BCrypt.HashPassword(editPassword);
+                Db.Users.Add(editUser);
+            }
+            await Db.SaveChangesAsync();
+            _showDialog = false;
+            _feedbackMessage = isEditing ? "Usuario actualizado correctamente" : "Usuario creado correctamente";
+            _feedbackSuccess = true;
+            await ReloadTable();
+        }
+        catch
+        {
+            _saveError = "Ocurrió un error al guardar el usuario. Verifique que el nombre de usuario no esté duplicado.";
+        }
+    }
+
+    private void ClearFeedback()
+    {
+        _feedbackMessage = "";
+        StateHasChanged();
+    }
+
+    private void ConfirmDelete(User user)
+    {
+        _deleteTarget = user;
+        _showDeleteDialog = true;
+    }
+
+    private User? _deleteTarget = null;
+
+    private async Task ExecuteDelete()
+    {
+        if (_deleteTarget != null)
+        {
+            Db.Users.Remove(_deleteTarget);
+            await Db.SaveChangesAsync();
+            _feedbackMessage = "Usuario eliminado correctamente";
+            _feedbackSuccess = true;
+            await ReloadTable();
+            _deleteTarget = null;
+            _showDeleteDialog = false;
+        }
+    }
+
+    private void CloseDialog() => _showDialog = false;
+
+    private Color GetRoleColor(UserRole role) => role switch
+    {
+        UserRole.Admin => Color.Error,
+        UserRole.Medico => Color.Primary,
+        UserRole.Enfermero => Color.Success,
+        UserRole.Recepcionista => Color.Warning,
+        _ => Color.Default
+    };
+}

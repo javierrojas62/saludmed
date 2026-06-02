@@ -1,0 +1,110 @@
+@page "/recovery"
+@using System.Security.Cryptography
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="d-flex flex-column align-center justify-center" Style="min-height: 100vh;">
+    <MudPaper Elevation="1" Class="pa-8" Style="width: 100%; max-width: 420px;">
+        <div class="text-center mb-4">
+            <span class="material-symbols-outlined" style="font-size: 48px; color: #1976d2;">lock_reset</span>
+            <MudText Typo="Typo.h5" Align="Align.Center" Class="mt-2">Recuperar Contraseña</MudText>
+            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">
+                Ingrese su usuario para restablecer la clave
+            </MudText>
+        </div>
+
+        @if (step == 1)
+        {
+            <MudTextField @bind-Value="username" Label="Usuario" Placeholder="Ingrese su usuario" Immediate="true" />
+            <MudTextField @bind-Value="dni" Label="DNI" Placeholder="Ingrese su DNI (confirmación)" Immediate="true" />
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-2">@error</MudAlert>
+            }
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-4" OnClick="VerifyUser" Disabled="loading">
+                Verificar Identidad
+            </MudButton>
+        }
+        else if (step == 2)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-4">
+                Identidad verificada. Su nueva contraseña temporal es:
+            </MudAlert>
+            <MudPaper Class="pa-4 text-center" Outlined="true">
+                <MudText Typo="Typo.h5" Color="Color.Primary">@tempPassword</MudText>
+            </MudPaper>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2 text-center">
+                Cambie esta contraseña al iniciar sesión.
+            </MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-4" OnClick='() => Navigation.NavigateTo("/login")'>
+                Volver al Login
+            </MudButton>
+        }
+
+        <div class="text-center mt-4">
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick='() => Navigation.NavigateTo("/login")'>
+                Volver al inicio de sesión
+            </MudButton>
+        </div>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private int step = 1;
+    private string username = string.Empty;
+    private string dni = string.Empty;
+    private string error = string.Empty;
+    private string tempPassword = string.Empty;
+    private bool loading;
+
+    private async Task VerifyUser()
+    {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(dni))
+        {
+            error = "Complete todos los campos";
+            return;
+        }
+
+        loading = true;
+        error = string.Empty;
+
+        try
+        {
+            var user = await Db.Users.FirstOrDefaultAsync(u => u.Usuario == username && u.DNI == dni);
+            if (user == null)
+            {
+                error = "Usuario o DNI incorrectos";
+                loading = false;
+                return;
+            }
+
+            tempPassword = GenerarClaveAleatoria();
+            user.Clave = BCrypt.Net.BCrypt.HashPassword(tempPassword);
+            user.PuedeCambiarClave = true;
+            await Db.SaveChangesAsync();
+
+            Snackbar.Add("Contraseña restablecida exitosamente", Severity.Success);
+            step = 2;
+        }
+        catch
+        {
+            error = "Ocurrió un error al restablecer la contraseña. Intente nuevamente.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string GenerarClaveAleatoria()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#!";
+        var bytes = RandomNumberGenerator.GetBytes(12);
+        return new string(bytes.Select(b => chars[b % chars.Length]).ToArray());
+    }
+}

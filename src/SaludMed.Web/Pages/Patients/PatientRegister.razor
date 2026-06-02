@@ -1,0 +1,543 @@
+@page "/patients/register"
+@attribute [Authorize(Roles = "Recepcionista")]
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using System.Globalization
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+
+<div class="page-title">
+    <span class="material-symbols-outlined">person_add</span>
+    <h1>Registro de Ingreso</h1>
+</div>
+
+<!-- ── Búsqueda por DNI ── -->
+<div class="reg-search-card">
+    <div class="reg-search-label">
+        <span class="material-symbols-outlined">badge</span>
+        Buscar paciente por DNI
+    </div>
+    <div class="reg-search-row">
+        <div class="reg-search-input-wrap">
+            <span class="material-symbols-outlined reg-search-icon">search</span>
+            <input type="text" class="reg-search-input"
+                   placeholder="Ingrese el DNI del paciente…"
+                   @bind="searchDni" @bind:event="oninput"
+                   @onkeydown="OnDniKeyDown"
+                   disabled="@searching" />
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   OnClick="SearchByDni" Disabled="searching" Size="Size.Large"
+                   Class="reg-search-btn">
+            @if (searching)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Color="Color.Inherit" />
+            }
+            else
+            {
+                <span class="material-symbols-outlined me-1">search</span>
+            }
+            Buscar
+        </MudButton>
+    </div>
+    <div class="reg-search-hint">
+        Presioná Enter o hacé clic en Buscar. Si el paciente ya está registrado se mostrará su ficha para agregar el ingreso.
+    </div>
+</div>
+
+@if (_searched)
+{
+    @if (foundPatient != null)
+    {
+        <!-- ── Paciente encontrado ── -->
+        <div class="reg-found-card">
+            <div class="reg-found-header">
+                <span class="material-symbols-outlined reg-found-icon">verified_user</span>
+                <div>
+                    <div class="reg-found-title">Paciente encontrado</div>
+                    <div class="reg-found-sub">El paciente ya está registrado en el sistema</div>
+                </div>
+            </div>
+            <div class="reg-found-body">
+                <div class="reg-found-row">
+                    <div class="reg-found-field">
+                        <span class="reg-found-label">Nombre y Apellido</span>
+                        <span class="reg-found-value reg-found-name">@foundPatient.NombreApellido</span>
+                    </div>
+                    <div class="reg-found-field">
+                        <span class="reg-found-label">DNI</span>
+                        <span class="reg-found-value">@foundPatient.DNI</span>
+                    </div>
+                    <div class="reg-found-field">
+                        <span class="reg-found-label">Edad</span>
+                        <span class="reg-found-value">@foundPatient.Edad años</span>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(foundPatient.Domicilio))
+                {
+                    <div class="reg-found-extra">
+                        <span class="reg-found-label">Domicilio</span>
+                        <span class="reg-found-value">@foundPatient.Domicilio</span>
+                    </div>
+                }
+                @if (foundPatient.ObraSocial && !string.IsNullOrEmpty(foundPatient.ObraSocialNombre))
+                {
+                    <div style="margin-top:10px;">
+                        <span class="reg-os-badge">
+                            <span class="material-symbols-outlined" style="font-size:13px;">health_and_safety</span>
+                            @foundPatient.ObraSocialNombre
+                        </span>
+                    </div>
+                }
+            </div>
+            <div class="reg-found-footer">
+                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large"
+                           OnClick="() => RegisterExistingPatient(foundPatient.Id)" Disabled="loading">
+                    @if (loading)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Color="Color.Inherit" />
+                    }
+                    <span class="material-symbols-outlined me-1">add_circle</span>
+                    Registrar Nuevo Ingreso
+                </MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Medium"
+                           OnClick="ResetSearch">
+                    Buscar otro paciente
+                </MudButton>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- ── Nuevo paciente: no encontrado ── -->
+        <div class="reg-new-card">
+            <div class="reg-new-header">
+                <div class="reg-new-header-left">
+                    <span class="material-symbols-outlined">assignment_ind</span>
+                    <div>
+                        <div class="reg-new-title">Nuevo Paciente</div>
+                        <div class="reg-new-sub">No se encontró un paciente con DNI <strong>@searchDni</strong>. Completá los datos para registrarlo.</div>
+                    </div>
+                </div>
+                <span class="reg-new-notice">* Campos obligatorios</span>
+            </div>
+
+            <div class="reg-new-body">
+                <div class="reg-form-2col">
+                    <div class="form-field">
+                        <label class="field-label">DNI *</label>
+                        <div class="reg-dni-readonly">@searchDni</div>
+                        <span class="field-hint">DNI ingresado en la búsqueda</span>
+                    </div>
+                    <div class="form-field">
+                        <label class="field-label">Nombre y Apellido *</label>
+                        <MudTextField @bind-Value="patient.NombreApellido"
+                                      Placeholder="Ej: García, María"
+                                      Immediate="true" Variant="Variant.Outlined" Class="mb-0" />
+                        <span class="field-hint">Apellido y nombre completo</span>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label">Domicilio</label>
+                    <MudTextField @bind-Value="patient.Domicilio"
+                                  Placeholder="Ej: Av. Siempre Viva 123, Piso 3, Depto B"
+                                  Immediate="true" Variant="Variant.Outlined" Class="mb-0" />
+                    <span class="field-hint">Calle, número, piso, departamento, localidad</span>
+                </div>
+
+                <div class="reg-form-2col">
+                    <div class="form-field">
+                        <label class="field-label">Fecha de Nacimiento *</label>
+                        <div class="reg-date-row">
+                            <select @bind="_dia" @bind:event="onchange" class="date-select">
+                                <option value="0">Día</option>
+                                @for (int d = 1; d <= 31; d++) { <option value="@d">@d</option> }
+                            </select>
+                            <select @bind="_mes" @bind:event="onchange" class="date-select">
+                                <option value="0">Mes</option>
+                                <option value="1">Ene</option><option value="2">Feb</option><option value="3">Mar</option>
+                                <option value="4">Abr</option><option value="5">May</option><option value="6">Jun</option>
+                                <option value="7">Jul</option><option value="8">Ago</option><option value="9">Sep</option>
+                                <option value="10">Oct</option><option value="11">Nov</option><option value="12">Dic</option>
+                            </select>
+                            <select @bind="_anio" @bind:event="onchange" class="date-select">
+                                <option value="0">Año</option>
+                                @for (int y = DateTime.Today.Year; y >= 1900; y--) { <option value="@y">@y</option> }
+                            </select>
+                        </div>
+                        <span class="field-hint">Seleccioná día, mes y año</span>
+                    </div>
+                    <div class="form-field">
+                        <label class="field-label">Edad calculada</label>
+                        <div class="reg-age-display">@EdadDisplay</div>
+                        <span class="field-hint">Se calcula automáticamente</span>
+                    </div>
+                </div>
+
+                <div class="reg-obras-section">
+                    <div class="reg-obras-toggle">
+                        <span class="field-label" style="margin-bottom:0;">¿Tiene Obra Social?</span>
+                        <MudSwitch @bind-Value="patient.ObraSocial" Color="Color.Primary" />
+                    </div>
+                    @if (patient.ObraSocial)
+                    {
+                        <div style="margin-top:10px;">
+                            <MudTextField @bind-Value="patient.ObraSocialNombre"
+                                          Placeholder="Ej: OSECAC, PAMI, Swiss Medical, etc."
+                                          Immediate="true" Variant="Variant.Outlined"
+                                          Label="Nombre de la Obra Social" />
+                        </div>
+                    }
+                </div>
+
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="alert-banner alert-error">
+                        <span class="material-symbols-outlined">error</span>
+                        @error
+                    </div>
+                }
+
+                <div class="reg-new-footer">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                               OnClick="RegisterPatient" Disabled="loading">
+                        @if (loading)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Color="Color.Inherit" />
+                        }
+                        <span class="material-symbols-outlined me-1">how_to_reg</span>
+                        Registrar Paciente y Pasar a Espera
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Medium"
+                               OnClick="ResetSearch">
+                        Cancelar
+                    </MudButton>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<style>
+    /* Search card */
+    .reg-search-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+        padding: 24px 28px;
+        margin-bottom: 20px;
+    }
+    .reg-search-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        margin-bottom: 16px;
+    }
+    .reg-search-label .material-symbols-outlined { font-size: 15px; color: var(--primary); }
+    .reg-search-row { display: flex; gap: 12px; align-items: center; }
+    .reg-search-input-wrap { flex: 1; position: relative; }
+    .reg-search-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 20px;
+        color: var(--text-muted);
+        pointer-events: none;
+    }
+    .reg-search-input {
+        width: 100%;
+        padding: 13px 16px 13px 46px;
+        font-size: 1rem;
+        font-family: inherit;
+        border: 1.5px solid var(--border);
+        border-radius: var(--r);
+        background: var(--surface);
+        color: var(--text);
+        outline: none;
+        transition: var(--t);
+        box-sizing: border-box;
+    }
+    .reg-search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .reg-search-input:disabled { background: var(--bg); cursor: not-allowed; }
+    .reg-search-btn { min-width: 120px; }
+    .reg-search-hint { margin-top: 10px; font-size: 0.8rem; color: var(--text-muted); }
+
+    /* Found card */
+    .reg-found-card {
+        background: var(--surface);
+        border: 1.5px solid #A7F3D0;
+        border-radius: var(--r-lg);
+        box-shadow: 0 4px 16px rgba(5,150,105,0.10);
+        overflow: hidden;
+    }
+    .reg-found-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        padding: 20px 24px;
+        background: #F0FDF4;
+        border-bottom: 1px solid #A7F3D0;
+    }
+    .reg-found-icon { font-size: 32px; color: #059669; margin-top: 2px; flex-shrink: 0; }
+    .reg-found-title { font-size: 1rem; font-weight: 700; color: #047857; }
+    .reg-found-sub { font-size: 0.83rem; color: #059669; margin-top: 2px; }
+    .reg-found-body { padding: 20px 24px; }
+    .reg-found-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; }
+    .reg-found-extra { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; }
+    .reg-found-field { display: flex; flex-direction: column; gap: 3px; }
+    .reg-found-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .reg-found-value { font-size: 0.95rem; color: var(--text); }
+    .reg-found-name { font-size: 1.05rem; font-weight: 700; }
+    .reg-os-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #D1FAE5;
+        color: #047857;
+        border: 1px solid #A7F3D0;
+        border-radius: var(--r-full);
+        padding: 3px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .reg-found-footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #D1FAE5;
+        background: #F9FFFE;
+    }
+
+    /* New patient card */
+    .reg-new-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+        overflow: hidden;
+    }
+    .reg-new-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 18px 24px;
+        background: #F8FAFC;
+        border-bottom: 1px solid var(--border);
+    }
+    .reg-new-header-left { display: flex; align-items: flex-start; gap: 12px; }
+    .reg-new-header .material-symbols-outlined { font-size: 24px; color: var(--primary); margin-top: 2px; flex-shrink: 0; }
+    .reg-new-title { font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .reg-new-sub { font-size: 0.82rem; color: var(--text-2); margin-top: 2px; }
+    .reg-new-notice { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; padding-top: 4px; }
+    .reg-new-body { padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }
+    .reg-form-2col { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; }
+    .reg-dni-readonly {
+        padding: 10px 14px;
+        background: var(--bg);
+        border: 1.5px solid var(--border);
+        border-radius: var(--r);
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--text);
+        letter-spacing: 0.05em;
+        height: 42px;
+        display: flex;
+        align-items: center;
+    }
+    .reg-date-row { display: flex; gap: 6px; }
+    .reg-date-row .date-select { flex: 1; min-width: 0; }
+    .reg-age-display {
+        display: flex;
+        align-items: center;
+        height: 42px;
+        padding: 0 14px;
+        background: var(--primary-lt);
+        border-radius: var(--r);
+        border: 1.5px solid var(--primary-lt);
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--primary-dk);
+    }
+    .reg-obras-section {
+        background: var(--bg);
+        border-radius: var(--r);
+        padding: 14px 16px;
+        border: 1px solid var(--border);
+    }
+    .reg-obras-toggle { display: flex; align-items: center; gap: 10px; }
+    .reg-new-footer { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
+
+    @@media (max-width: 700px) {
+        .reg-form-2col { grid-template-columns: 1fr; }
+        .reg-found-row { grid-template-columns: 1fr; }
+        .reg-search-row { flex-direction: column; }
+        .reg-search-btn { width: 100%; }
+        .reg-new-header { flex-direction: column; }
+    }
+</style>
+
+@code {
+    [SupplyParameterFromQuery] private string? DniQuery { get; set; }
+
+    private string searchDni = string.Empty;
+    private bool _searched;
+    private bool searching;
+    private Patient? foundPatient;
+    private Patient patient = new() { FechaNacimiento = new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+    private string error = string.Empty;
+    private bool loading;
+    private int _dia = 1, _mes = 1, _anio = 1990;
+
+    private string EdadDisplay
+    {
+        get
+        {
+            if (_anio < 1900 || _mes < 1 || _mes > 12 || _dia < 1 || _dia > 31) return "—";
+            try
+            {
+                var birth = new DateTime(_anio, _mes, _dia);
+                var today = DateTime.Today;
+                var age = today.Year - birth.Year;
+                if (today < birth.AddYears(age)) age--;
+                return (age >= 0 ? age : 0) + " años";
+            }
+            catch { return "—"; }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(DniQuery))
+        {
+            searchDni = DniQuery;
+            await SearchByDni();
+        }
+    }
+
+    private async Task OnDniKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SearchByDni();
+    }
+
+    private async Task SearchByDni()
+    {
+        if (string.IsNullOrWhiteSpace(searchDni)) return;
+        searching = true;
+        error = string.Empty;
+        foundPatient = null;
+        _searched = false;
+        StateHasChanged();
+
+        try
+        {
+            foundPatient = await Db.Patients.FirstOrDefaultAsync(p => p.DNI == searchDni.Trim());
+            _searched = true;
+            if (foundPatient == null)
+            {
+                patient = new Patient { FechaNacimiento = new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+                _dia = 1; _mes = 1; _anio = 1990;
+            }
+        }
+        finally
+        {
+            searching = false;
+        }
+    }
+
+    private void ResetSearch()
+    {
+        searchDni = string.Empty;
+        foundPatient = null;
+        _searched = false;
+        error = string.Empty;
+        patient = new Patient { FechaNacimiento = new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        _dia = 1; _mes = 1; _anio = 1990;
+    }
+
+    private async Task RegisterPatient()
+    {
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(patient.NombreApellido))
+        {
+            error = "Completá el Nombre y Apellido para registrar";
+            return;
+        }
+        if (_anio < 1900 || _mes < 1 || _dia < 1)
+        {
+            error = "Seleccioná la fecha de nacimiento completa";
+            return;
+        }
+
+        patient.DNI = searchDni.Trim();
+        patient.FechaNacimiento = new DateTime(_anio, _mes, _dia, 0, 0, 0, DateTimeKind.Utc);
+        loading = true;
+        try
+        {
+            var existing = await Db.Patients.FirstOrDefaultAsync(p => p.DNI == patient.DNI);
+            if (existing != null)
+            {
+                foundPatient = existing;
+                return;
+            }
+
+            Db.Patients.Add(patient);
+            await Db.SaveChangesAsync();
+            await CreateRecord(patient.Id);
+        }
+        catch
+        {
+            error = "Ocurrió un error al registrar el paciente. Intente nuevamente.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task RegisterExistingPatient(int patientId)
+    {
+        loading = true;
+        try
+        {
+            await CreateRecord(patientId);
+        }
+        catch
+        {
+            error = "Ocurrió un error al registrar el ingreso. Intente nuevamente.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task CreateRecord(int patientId)
+    {
+        var authState = await AuthState.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var record = new PatientRecord
+        {
+            PatientId = patientId,
+            FechaLlegada = DateTime.UtcNow,
+            Estado = PatientStatus.EnEspera,
+            RecepcionistaId = userId != null ? int.Parse(userId) : null
+        };
+        Db.PatientRecords.Add(record);
+        await Db.SaveChangesAsync();
+        Navigation.NavigateTo("/waiting-list");
+    }
+}

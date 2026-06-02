@@ -1,0 +1,187 @@
+@page "/waiting-list"
+@attribute [Authorize(Roles = "Recepcionista,Enfermero,Medico")]
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using SaludMed.Infrastructure.Data
+@using SaludMed.Domain.Enums
+@inject AppDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
+
+<div class="page-title">
+    <span class="material-symbols-outlined">hourglass_empty</span>
+    <h1>Pacientes en Espera</h1>
+    <span class="wl-count">@waitingPatients.Count pacientes</span>
+</div>
+
+<MudPaper Elevation="1" Class="pa-5">
+    <MudTable Items="waitingPatients" Hover="true" Bordered="false" Striped="false">
+        <ColGroup>
+            <col style="width: 5%;" />
+            <col style="width: 22%;" />
+            <col style="width: 11%;" />
+            <col style="width: 11%;" />
+            <col style="width: 14%;" />
+            <col style="width: 8%;" />
+            <col style="width: 8%;" />
+            <col style="width: 21%;" />
+        </ColGroup>
+        <HeaderContent>
+            <MudTh>#</MudTh>
+            <MudTh>Paciente</MudTh>
+            <MudTh>DNI</MudTh>
+            <MudTh>Estado</MudTh>
+            <MudTh>Prioridad</MudTh>
+            <MudTh>Edad</MudTh>
+            <MudTh>Llegada</MudTh>
+            <MudTh>Acciones</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="rec">
+            <MudTd DataLabel="#">@rec.Id</MudTd>
+            <MudTd DataLabel="Paciente">
+                <span style="font-weight:600;">@rec.Patient?.NombreApellido</span>
+            </MudTd>
+            <MudTd DataLabel="DNI">@rec.Patient?.DNI</MudTd>
+            <MudTd DataLabel="Estado">
+                <span class="status-badge @GetStatusClass(rec.Estado)">@GetStatusText(rec.Estado)</span>
+            </MudTd>
+            <MudTd DataLabel="Prioridad">
+                @if (rec.Triage != null)
+                {
+                    <span class="triage-badge @GetTriageBadgeClass(rec.Triage.Clasificacion)">
+                        <span class="dot"></span>
+                        @GetTriageText(rec.Triage.Clasificacion)
+                    </span>
+                }
+                else
+                {
+                    <span class="triage-badge triage-sin-triage">Sin triage</span>
+                }
+            </MudTd>
+            <MudTd DataLabel="Edad">@rec.Patient?.Edad años</MudTd>
+            <MudTd DataLabel="Llegada" Style="color:var(--text-muted);">
+                @rec.FechaLlegada.ToLocalTime().ToString("HH:mm")
+            </MudTd>
+            <MudTd DataLabel="Acciones">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    @if (CanUserRole("Admin,Enfermero") && rec.Estado == PatientStatus.EnEspera)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small"
+                                   OnClick="() => NavigateToTriage(rec.Id)">
+                            <span class="material-symbols-outlined" style="font-size:15px;margin-right:3px;">monitor_heart</span>
+                            Triage
+                        </MudButton>
+                    }
+                    @if (CanUserRole("Admin,Medico") && (rec.Estado == PatientStatus.EnTriage || rec.Estado == PatientStatus.EnConsulta))
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                                   OnClick="() => NavigateToDiagnosis(rec.Id)">
+                            <span class="material-symbols-outlined" style="font-size:15px;margin-right:3px;">stethoscope</span>
+                            Atender
+                        </MudButton>
+                    }
+                    @if (CanUserRole("Admin,Recepcionista") && rec.Estado != PatientStatus.Atendido)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                                   OnClick="() => MarkAttended(rec)">
+                            Finalizar
+                        </MudButton>
+                    }
+                </div>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudPaper>
+
+<style>
+    .wl-count {
+        margin-left: auto;
+        background: var(--primary-lt);
+        color: var(--primary-dk);
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 12px;
+        border-radius: var(--r-full);
+    }
+</style>
+
+@code {
+    private List<PatientRecord> waitingPatients = new();
+    private List<string> userRoles = new();
+
+    private void NavigateToTriage(int recordId) =>
+        Navigation.NavigateTo("/triage?recordId=" + recordId);
+
+    private void NavigateToDiagnosis(int recordId) =>
+        Navigation.NavigateTo("/diagnosis?recordId=" + recordId);
+
+    private bool CanUserRole(string roles)
+    {
+        var allowed = roles.Split(',').Select(r => r.Trim());
+        return userRoles.Any(r => allowed.Contains(r, StringComparer.OrdinalIgnoreCase));
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        userRoles = auth.User.Claims
+            .Where(c => c.Type == ClaimTypes.Role)
+            .Select(c => c.Value)
+            .ToList();
+
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+        waitingPatients = await Db.PatientRecords
+            .Include(r => r.Patient)
+            .Include(r => r.Triage)
+            .Where(r => r.FechaLlegada >= today && r.FechaLlegada < tomorrow
+                        && r.Estado != PatientStatus.Atendido)
+            .OrderBy(r => r.Estado == PatientStatus.EnEspera ? 0 : 1)
+            .ThenBy(r => r.Triage != null && r.Triage.Clasificacion == TriageCategory.Emergencia ? 0 :
+                         r.Triage != null && r.Triage.Clasificacion == TriageCategory.UrgenciaMenor ? 1 : 2)
+            .ThenBy(r => r.FechaLlegada)
+            .ToListAsync();
+    }
+
+    private async Task MarkAttended(PatientRecord record)
+    {
+        record.Estado = PatientStatus.Atendido;
+        record.FechaAtencion = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+        waitingPatients.Remove(record);
+    }
+
+    private string GetStatusClass(PatientStatus status) => status switch
+    {
+        PatientStatus.EnEspera   => "status-espera",
+        PatientStatus.EnTriage   => "status-triage",
+        PatientStatus.EnConsulta => "status-consulta",
+        PatientStatus.Atendido   => "status-atendido",
+        _ => ""
+    };
+
+    private string GetStatusText(PatientStatus status) => status switch
+    {
+        PatientStatus.EnEspera   => "Espera",
+        PatientStatus.EnTriage   => "Triage",
+        PatientStatus.EnConsulta => "Consulta",
+        PatientStatus.Atendido   => "Atendido",
+        _ => "?"
+    };
+
+    private string GetTriageBadgeClass(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "triage-emergencia",
+        TriageCategory.UrgenciaMenor => "triage-urgencia",
+        TriageCategory.SinUrgencia   => "triage-verde",
+        _ => "triage-sin-triage"
+    };
+
+    private string GetTriageText(TriageCategory cat) => cat switch
+    {
+        TriageCategory.Emergencia    => "EMERGENCIA",
+        TriageCategory.UrgenciaMenor => "Urgencia",
+        TriageCategory.SinUrgencia   => "Sin urgencia",
+        _ => "?"
+    };
+}
